@@ -1,0 +1,485 @@
+import { hasPreviewMarker, readEntryMarkers, readPreviewMarkers, stripPreviewMarkers } from './markers.js'
+import { injectStyles } from './styles.js'
+
+export { hasPreviewMarker, readEntryMarkers, readPreviewMarkers, stripPreviewMarkers }
+
+/**
+ * @typedef {{ path: string, type: 'text' | 'multiline' | 'rich' }} PreviewField
+ * @typedef {Record<string, PreviewField>} PreviewFields
+ */
+
+// Text in these can carry markers (e.g. JSON-LD built from content) but can't be clicked.
+const NON_VISUAL_ELEMENTS = ['SCRIPT', 'STYLE', 'TITLE']
+
+// A record title in one of these is a control of the page itself, such as a category filter,
+// so it keeps working instead of opening the record.
+const CONTROLS = 'button, label, select, option, input, textarea'
+
+// What clicking a record title opens the record from: the link or card it is in.
+const ENTRY_CONTAINERS = 'a, article, li'
+
+/**
+ * Reads the fields rendered by the <x-filament-preview::fields /> Blade component.
+ *
+ * @returns {PreviewFields}
+ */
+const readFieldsFromDocument = () => {
+    const element = document.getElementById('filament-preview-fields')
+
+    return element ? JSON.parse(element.textContent) : {}
+}
+
+const postToEditor = (message) => window.parent.postMessage(message, window.location.origin)
+
+// Command on macOS, Control elsewhere, like Filament's own key bindings.
+const isMac = /mac|iphone|ipad/i.test(navigator.userAgentData?.platform ?? navigator.platform)
+
+const hasModifierKey = (event) => (isMac ? event.metaKey : event.ctrlKey) && !event.altKey && !event.shiftKey
+
+/**
+ * Whether the editor is itself shown in the overlay of another preview. Only
+ * that one record can be edited there, so other records and pages can't be
+ * opened from it.
+ *
+ * @returns {boolean}
+ */
+const isInOverlay = () => {
+    try {
+        return window.parent.document.documentElement.classList.contains('filament-preview-embedded')
+    } catch {
+        return false
+    }
+}
+
+/**
+ * Reads edited text without CSS text-transform (unlike innerText), keeping the
+ * line breaks contenteditable inserts as <br> or block elements.
+ *
+ * @param {Node} node
+ * @returns {string}
+ */
+const readText = (node) =>
+    [...node.childNodes]
+        .map((child) => {
+            if (child instanceof Text) return child.data
+            if (child.nodeName === 'BR') return '\n'
+
+            return (child.nodeName === 'DIV' ? '\n' : '') + readText(child)
+        })
+        .join('')
+
+/**
+ * @param {HTMLElement} element
+ * @param {PreviewField} field
+ * @returns {string}
+ */
+const readValue = (element, field) => {
+    if (field.type === 'rich') return element.innerHTML
+
+    const text = readText(element).replace(/\n$/, '')
+
+    return field.type === 'multiline' ? text : text.replace(/\s*\n\s*/g, ' ')
+}
+
+const rectContains = (rect, x, y) => x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom
+
+/** The squared distance from a point to a rect, 0 when the rect contains it. */
+const distanceTo = (rect, x, y) => {
+    const dx = Math.max(rect.left - x, 0, x - rect.right)
+    const dy = Math.max(rect.top - y, 0, y - rect.bottom)
+
+    return dx * dx + dy * dy
+}
+
+/**
+ * The text node inside an element closest to a point within its box. Closest
+ * rather than under it, so a click between two lines still counts.
+ *
+ * @returns {Text | null}
+ */
+const textNodeAt = (element, x, y) => {
+    if (!rectContains(element.getBoundingClientRect(), x, y)) return null
+
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+    const range = document.createRange()
+    let closest = null
+    let closestDistance = Infinity
+
+    while (walker.nextNode()) {
+        range.selectNodeContents(walker.currentNode)
+
+        for (const rect of range.getClientRects()) {
+            const distance = distanceTo(rect, x, y)
+
+            if (distance < closestDistance) {
+                closest = walker.currentNode
+                closestDistance = distance
+            }
+        }
+    }
+
+    return closest
+}
+
+/**
+ * The marked text under a point. Looks through every element there, not only
+ * the topmost one: a stretched link (a card link whose ::after covers the whole
+ * card) would otherwise catch the clicks on all other text in the card.
+ *
+ * @returns {{ element: HTMLElement, textNode: Text } | null}
+ */
+const markedTextAt = (x, y) => {
+    for (const element of document.elementsFromPoint(x, y)) {
+        const marked = element.closest('[data-preview-field]')
+        const textNode = marked && textNodeAt(marked, x, y)
+
+        if (textNode) return { element: marked, textNode }
+    }
+
+    return null
+}
+
+/**
+ * Puts the caret in a text node at the character closest to a point, measured
+ * per character since the browser's own lookup only sees the topmost element.
+ */
+const placeCaretAt = (textNode, x, y) => {
+    const range = document.createRange()
+    let offset = textNode.length
+    let closestDistance = Infinity
+
+    for (let index = 0; index < textNode.length; index++) {
+        range.setStart(textNode, index)
+        range.setEnd(textNode, index + 1)
+        const rect = range.getBoundingClientRect()
+        const distance = distanceTo(rect, x, y)
+
+        if (rect.width > 0 && distance < closestDistance) {
+            offset = x > rect.left + rect.width / 2 ? index + 1 : index
+            closestDistance = distance
+        }
+    }
+
+    range.setStart(textNode, offset)
+    range.collapse(true)
+    window.getSelection()?.removeAllRanges()
+    window.getSelection()?.addRange(range)
+}
+
+/**
+ * Starts inline editing in the Filament split-view preview: text rendered from
+ * a text or rich-text form field can be clicked and edited in place, and every
+ * change is sent to the form in the editor, which saves it with the rest of
+ * the record. Call it only while rendering a preview.
+ *
+ * @param {object} [options]
+ * @param {() => PreviewFields} [options.getFields] Returns the current inline-editable fields.
+ *     Defaults to reading the <x-filament-preview::fields /> Blade component.
+ * @param {() => void} [options.reload] Re-renders the preview after the form changed.
+ *     Defaults to a full page reload; Inertia apps pass router.reload.
+ * @returns {{ destroy: () => void }}
+ */
+export function createInlineEditor({
+    getFields = readFieldsFromDocument,
+    reload = () => window.location.reload(),
+} = {}) {
+    // One element can show several fields (e.g. street, postcode and city), so
+    // the field is tracked per text node; the element only marks it as clickable.
+    const fieldIdsByTextNode = new WeakMap()
+
+    const canOpenOtherPages = !isInOverlay()
+
+    /** @type {{ element: HTMLElement, textNode: Text | null, original: string, field: PreviewField, hasChanged: boolean } | null} */
+    let activeEdit = null
+
+    /** @type {string | null} State path of the field that has focus in the form. */
+    let highlightedPath = null
+
+    // Outlines the text of the field that has focus in the form, and removes the outline
+    // from everything else. Returns the outlined elements.
+    const applyHighlight = () => {
+        const fields = getFields() ?? {}
+        const ids = Object.keys(fields).filter((id) => fields[id].path === highlightedPath)
+        const elements = ids.flatMap((id) => [...document.querySelectorAll(`[data-preview-fields~="${id}"]`)])
+
+        document.querySelectorAll('[data-preview-active]').forEach((element) => {
+            if (!elements.includes(element)) element.removeAttribute('data-preview-active')
+        })
+
+        elements.forEach((element) => element.setAttribute('data-preview-active', ''))
+
+        return elements
+    }
+
+    const highlight = (path) => {
+        highlightedPath = path
+
+        const [first] = applyHighlight()
+        const rect = first?.getBoundingClientRect()
+
+        if (rect && (rect.bottom < 0 || rect.top > window.innerHeight)) {
+            first.scrollIntoView({ block: 'center', behavior: 'smooth' })
+        }
+    }
+
+    const markEditableText = () => {
+        if (hasPreviewMarker(document.title)) {
+            document.title = stripPreviewMarkers(document.title)
+        }
+
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+        const markedNodes = []
+        const entries = []
+
+        while (walker.nextNode()) {
+            if (hasPreviewMarker(walker.currentNode.data)) {
+                markedNodes.push(walker.currentNode)
+            }
+        }
+
+        markedNodes.forEach((textNode) => {
+            const ids = readPreviewMarkers(textNode.data)
+            const [entryId] = readEntryMarkers(textNode.data)
+            const element = textNode.parentElement
+
+            textNode.data = stripPreviewMarkers(textNode.data)
+
+            if (!element || NON_VISUAL_ELEMENTS.includes(element.tagName)) return
+
+            if (entryId && canOpenOtherPages && !element.closest(CONTROLS)) entries.push({ element, id: entryId })
+
+            if (ids.length === 0) return
+
+            fieldIdsByTextNode.set(textNode, ids[0])
+            element.dataset.previewField = ids[0]
+            element.toggleAttribute('data-preview-mixed', ids.length > 1)
+
+            // Every field the element shows, so it can be outlined for any of them.
+            element.dataset.previewFields = [
+                ...new Set([...(element.dataset.previewFields?.split(' ') ?? []), ...ids]),
+            ].join(' ')
+        })
+
+        // A card can show several records, such as an article and its categories. The card
+        // opens the record whose title is its heading, a title outside headings only itself.
+        const isHeading = ({ element }) => Boolean(element.closest('h1, h2, h3, h4, h5, h6'))
+
+        ;[...entries.filter(isHeading), ...entries.filter((entry) => !isHeading(entry))].forEach(({ element, id }) => {
+            element.dataset.previewEntry = id
+
+            const container = element.parentElement?.closest(ENTRY_CONTAINERS)
+
+            if (container && !container.dataset.previewEntry) {
+                container.dataset.previewEntry = id
+            }
+        })
+
+        // Text the front-end rendered again has lost its outline.
+        if (highlightedPath) applyHighlight()
+    }
+
+    // The record under a point, the innermost one when a card shows several.
+    const entryAt = (x, y) => {
+        for (const element of document.elementsFromPoint(x, y)) {
+            const entry = element.closest('[data-preview-entry]')
+
+            if (entry) return entry.dataset.previewEntry
+        }
+
+        return null
+    }
+
+    const finishEditing = (shouldKeep) => {
+        if (!activeEdit) return
+
+        const { element, textNode, original, field, hasChanged } = activeEdit
+        const value = shouldKeep ? readValue(element, field) : original
+        activeEdit = null
+
+        element.removeAttribute('contenteditable')
+
+        if (textNode) {
+            // Put back the exact text node the front-end rendered, so a
+            // framework like React can keep updating it after a reload.
+            element.replaceChildren(textNode)
+            textNode.data = value
+        } else if (!shouldKeep) {
+            element.innerHTML = original
+        }
+
+        if (hasChanged && !shouldKeep) {
+            postToEditor({ type: 'filament-preview:input', path: field.path, value })
+        }
+
+        postToEditor({ type: 'filament-preview:edit-end' })
+    }
+
+    const handleInput = () => {
+        if (!activeEdit) return
+
+        activeEdit.hasChanged = true
+        postToEditor({
+            type: 'filament-preview:input',
+            path: activeEdit.field.path,
+            value: readValue(activeEdit.element, activeEdit.field),
+        })
+    }
+
+    const handleKeydown = (event) => {
+        if (!activeEdit) return
+
+        if (event.key === 'Escape') {
+            event.preventDefault()
+            const { element } = activeEdit
+            finishEditing(false)
+            element.blur()
+        } else if (event.key === 'Enter' && (activeEdit.field.type === 'text' || event.metaKey || event.ctrlKey)) {
+            event.preventDefault()
+            activeEdit.element.blur()
+        }
+    }
+
+    const startEditing = (element, field, hit, event) => {
+        const isRich = field.type === 'rich'
+        const textNode = isRich ? null : element.firstChild
+        const original = textNode ? textNode.data : element.innerHTML
+        activeEdit = { element, textNode, original, field, hasChanged: false }
+
+        if (isRich) {
+            element.contentEditable = 'true'
+            // Enter should start a <p> like the rich editor does, not a <div>.
+            document.execCommand('defaultParagraphSeparator', false, 'p')
+        } else {
+            try {
+                element.contentEditable = 'plaintext-only'
+            } catch {
+                element.contentEditable = 'true'
+            }
+        }
+
+        element.focus()
+
+        if (hit) {
+            placeCaretAt(hit.textNode, event.clientX, event.clientY)
+        }
+        element.addEventListener('input', handleInput)
+        element.addEventListener('keydown', handleKeydown)
+        element.addEventListener(
+            'blur',
+            () => {
+                element.removeEventListener('input', handleInput)
+                element.removeEventListener('keydown', handleKeydown)
+                finishEditing(true)
+            },
+            { once: true },
+        )
+
+        postToEditor({ type: 'filament-preview:edit-start' })
+        postToEditor({ type: 'filament-preview:reveal-field', path: field.path })
+    }
+
+    const handleClick = (event) => {
+        const hit = markedTextAt(event.clientX, event.clientY)
+        const element = hit?.element ?? event.target.closest('[data-preview-field]')
+
+        if (!element) {
+            const entryId = !activeEdit && entryAt(event.clientX, event.clientY)
+
+            if (entryId) {
+                // Open the record in its own editor instead of following its link.
+                event.preventDefault()
+                event.stopPropagation()
+                postToEditor({ type: 'filament-preview:open-entry', id: entryId })
+            } else if (!canOpenOtherPages && event.target.closest('a[href]')) {
+                event.preventDefault()
+                event.stopPropagation()
+            }
+
+            return
+        }
+
+        // Editing text inside a link or button must not trigger it.
+        event.preventDefault()
+        event.stopPropagation()
+
+        if (activeEdit?.element === element) {
+            // A covering link keeps the browser from moving the caret; a selection stays.
+            if (hit && window.getSelection()?.isCollapsed) {
+                placeCaretAt(hit.textNode, event.clientX, event.clientY)
+            }
+
+            return
+        }
+
+        const fieldId = (hit && fieldIdsByTextNode.get(hit.textNode)) || element.dataset.previewField
+        const field = getFields()?.[fieldId ?? '']
+
+        if (!field) return
+
+        const holdsOnlyThisField =
+            !element.hasAttribute('data-preview-mixed') &&
+            element.childNodes.length === 1 &&
+            element.firstChild instanceof Text
+
+        if (field.type === 'rich' || holdsOnlyThisField) {
+            startEditing(element, field, hit, event)
+        } else {
+            postToEditor({ type: 'filament-preview:focus-field', path: field.path })
+        }
+    }
+
+    // Shortcuts of the editor, which doesn't get the keys pressed in the preview.
+
+    // Escape closes the overlay of a linked record, unless the page or inline editing used it.
+    const handleEscape = (event) => {
+        if (event.key === 'Escape' && !activeEdit && !event.defaultPrevented) {
+            postToEditor({ type: 'filament-preview:escape' })
+        }
+    }
+
+    // Mod+S saves the record. Caught before the page sees it, as widgets such as maps stop keys.
+    const handleSave = (event) => {
+        if (event.key.toLowerCase() !== 's' || !hasModifierKey(event)) return
+
+        // Instead of the browser's own Save Page.
+        event.preventDefault()
+
+        // Ends inline editing first, which sends the last change.
+        activeEdit?.element.blur()
+        postToEditor({ type: 'filament-preview:save' })
+    }
+
+    const handleMessage = (event) => {
+        if (event.origin !== window.location.origin || event.source !== window.parent) return
+
+        if (event.data === 'filament-preview:refresh') {
+            reload()
+        } else if (event.data?.type === 'filament-preview:highlight') {
+            highlight(event.data.path)
+        }
+    }
+
+    const removeStyles = injectStyles()
+
+    // Content can render after load (lazy components), so watch the DOM.
+    markEditableText()
+    const observer = new MutationObserver(markEditableText)
+    observer.observe(document.documentElement, { childList: true, characterData: true, subtree: true })
+
+    document.addEventListener('click', handleClick, true)
+
+    document.addEventListener('keydown', handleEscape)
+    document.addEventListener('keydown', handleSave, true)
+    window.addEventListener('message', handleMessage)
+
+    return {
+        destroy() {
+            removeStyles()
+            observer.disconnect()
+            document.removeEventListener('click', handleClick, true)
+            document.removeEventListener('keydown', handleEscape)
+            document.removeEventListener('keydown', handleSave, true)
+            window.removeEventListener('message', handleMessage)
+        },
+    }
+}

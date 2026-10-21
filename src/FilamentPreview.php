@@ -1,0 +1,176 @@
+<?php
+
+namespace VanOns\FilamentPreview;
+
+use Filament\Facades\Filament;
+use Filament\Resources\Resource;
+use Illuminate\Database\Eloquent\Model;
+use VanOns\FilamentPreview\Concerns\InteractsWithPreview;
+use VanOns\FilamentPreview\Support\PreviewMarker;
+
+/**
+ * Knows whether the current request renders a preview, and which form fields
+ * can be edited inline in it. Use it to share that state with your front-end.
+ */
+class FilamentPreview
+{
+    protected bool $isActive = false;
+
+    /**
+     * @var array<string, array{path: string, type: string}>
+     */
+    protected array $fields = [];
+
+    /**
+     * @var array<string, array{url: string, previewable: bool}>
+     */
+    protected array $entries = [];
+
+    protected ?Model $record = null;
+
+    /**
+     * The resource and panel of each model class, or null when it has none.
+     *
+     * @var array<class-string<Model>, array{class-string<resource>, string}|null>
+     */
+    protected array $resources = [];
+
+    /**
+     * Marks the current request as a preview. Called by the preview route.
+     *
+     * @param  array<string, array{path: string, type: string}>  $fields
+     */
+    public function activate(array $fields, ?Model $record = null): void
+    {
+        $this->isActive = true;
+        $this->fields = $fields;
+        $this->record = $record;
+    }
+
+    /**
+     * Whether the current request renders a preview.
+     */
+    public function isActive(): bool
+    {
+        return $this->isActive;
+    }
+
+    /**
+     * The inline-editable fields, keyed by the id of the marker in their value.
+     *
+     * @return array<string, array{path: string, type: string}>
+     */
+    public function fields(): array
+    {
+        return $this->fields;
+    }
+
+    /**
+     * The other records shown in the preview that can be opened in their own
+     * editor, keyed by the id of the marker in their title. Complete once the
+     * response has been rendered.
+     *
+     * @return array<string, array{url: string, previewable: bool}>
+     */
+    public function entries(): array
+    {
+        return $this->entries;
+    }
+
+    /**
+     * Marks the title of a record loaded while rendering the preview, so it
+     * can be clicked to edit that record, if the user may edit it. Called for
+     * every record loaded, also outside previews.
+     */
+    public function markEntry(Model $model): void
+    {
+        if (! $this->isActive || ! config('filament-preview.entries.enabled')) {
+            return;
+        }
+
+        // Without its key, such as when only some columns were selected, the record can't be opened.
+        if ($model->getKey() === null || $this->record?->is($model)) {
+            return;
+        }
+
+        [$resource, $panel] = $this->resourceFor($model) ?? [null, null];
+
+        if (! $resource || ! $resource::hasPage('edit') || ! $resource::canEdit($model)) {
+            return;
+        }
+
+        $attribute = $this->titleAttributeOf($model, $resource);
+
+        if (! $attribute) {
+            return;
+        }
+
+        // A resource whose URL needs more than the record, such as a tenant, can't be opened either.
+        $url = rescue(fn (): string => $resource::getUrl('edit', ['record' => $model], panel: $panel), report: false);
+
+        if (! $url) {
+            return;
+        }
+
+        $id = PreviewMarker::id('entry:' . $model->getMorphClass() . ':' . $model->getKey());
+
+        $this->entries[$id] = [
+            'url' => $url,
+            'previewable' => in_array(
+                InteractsWithPreview::class,
+                class_uses_recursive($resource::getPages()['edit']->getPage()),
+                true,
+            ),
+        ];
+
+        // Synced, so the marker never counts as a change if the record is saved.
+        $model->setRawAttributes([
+            ...$model->getAttributes(),
+            $attribute => $model->getAttributes()[$attribute] . PreviewMarker::encodeEntry($id),
+        ], sync: true);
+    }
+
+    /**
+     * @return array{class-string<resource>, string}|null
+     */
+    protected function resourceFor(Model $model): ?array
+    {
+        if (array_key_exists($model::class, $this->resources)) {
+            return $this->resources[$model::class];
+        }
+
+        foreach (Filament::getPanels() as $panel) {
+            $resource = $panel->getModelResource($model);
+
+            if ($resource) {
+                return $this->resources[$model::class] = [$resource, $panel->getId()];
+            }
+        }
+
+        return $this->resources[$model::class] = null;
+    }
+
+    /**
+     * The attribute that holds the record's title as plain text: the record
+     * title attribute of its resource, or the first configured one it has.
+     *
+     * @param  class-string<resource>  $resource
+     */
+    protected function titleAttributeOf(Model $model, string $resource): ?string
+    {
+        $attributes = $model->getAttributes();
+
+        $candidates = [
+            $resource::getRecordTitleAttribute(),
+            ...config('filament-preview.entries.title_attributes'),
+        ];
+
+        foreach (array_filter($candidates) as $attribute) {
+            if (is_string($attributes[$attribute] ?? null) && $attributes[$attribute] !== '') {
+                return $attribute;
+            }
+        }
+
+        return null;
+    }
+}

@@ -1,0 +1,11 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    level: 5
+    paths:
+        - lang
+        - routes
+        - src
+        # The fixtures use the package's traits, which PHPStan only analyses through a class using them.
+        - tests/Fixtures

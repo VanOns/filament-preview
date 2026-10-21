@@ -1,0 +1,54 @@
+const STYLE_ID = 'filament-preview-styles'
+
+// :where() keeps the specificity at zero, so any rule in the site's own CSS wins.
+// Set --filament-preview-accent in the site's CSS to change the colour.
+const CSS = `
+:where([data-preview-field]) {
+    cursor: text;
+    border-radius: 0.125rem;
+    outline-offset: 4px;
+}
+
+:where([data-preview-field]:hover) {
+    outline: 2px dashed var(--filament-preview-accent, #f59e0b);
+}
+
+/* Another record, which opens in its own editor. */
+:where([data-preview-entry]:not([data-preview-field])) {
+    cursor: pointer;
+    outline-offset: 4px;
+}
+
+:where([data-preview-entry]:not([data-preview-field]):hover) {
+    outline: 2px dotted var(--filament-preview-accent, #f59e0b);
+}
+
+/* The text of the field that has focus in the form. */
+:where([data-preview-active]) {
+    outline: 2px solid var(--filament-preview-accent, #f59e0b);
+}
+
+/* Gradient text makes the caret transparent too, so give it its own colour. */
+:where([data-preview-field][contenteditable]) {
+    outline: 2px solid var(--filament-preview-accent, #f59e0b);
+    caret-color: var(--filament-preview-accent, #f59e0b);
+}
+`
+
+/**
+ * Adds the base styles for inline editing to the page, once.
+ *
+ * @returns {() => void} Removes the styles again.
+ */
+export const injectStyles = () => {
+    if (document.getElementById(STYLE_ID)) {
+        return () => {}
+    }
+
+    const style = document.createElement('style')
+    style.id = STYLE_ID
+    style.textContent = CSS
+    document.head.append(style)
+
+    return () => style.remove()
+}

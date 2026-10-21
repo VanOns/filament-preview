@@ -1,0 +1,69 @@
+<?php
+
+return [
+    /**
+     * The route the preview is served from. Both the URI and the route name are
+     * prefixed, so they don't clash with the routes of your application.
+     */
+    'route' => [
+        'prefix' => env('FILAMENT_PREVIEW_ROUTE_PREFIX', 'filament-preview'),
+        'name' => 'filament-preview.show',
+        'middleware' => ['web'],
+    ],
+
+    /**
+     * The authentication guard a visitor must be logged in with to open a
+     * preview. Leave empty to use the default guard.
+     */
+    'guard' => env('FILAMENT_PREVIEW_GUARD'),
+
+    /**
+     * Unsaved form state is kept in the cache between the editor and the
+     * preview. Leave the store empty to use the default cache store.
+     */
+    'cache' => [
+        'store' => env('FILAMENT_PREVIEW_CACHE_STORE'),
+        'ttl' => 60 * 60 * 12,
+    ],
+
+    /**
+     * The width of the editor column while the split view is open. Any CSS
+     * length works.
+     */
+    'editor_width' => '36rem',
+
+    /**
+     * Sent as the X-Robots-Tag header on every preview response, so search
+     * engines never index unpublished content.
+     */
+    'robots' => 'noindex, nofollow',
+
+    'inline_editing' => [
+        'enabled' => env('FILAMENT_PREVIEW_INLINE_EDITING', true),
+
+        /**
+         * Text fields whose value is not shown as text on the front-end, such
+         * as slugs, URLs and icon names. A marker in those would break the
+         * value. Matched against the field name, wildcards are supported.
+         */
+        'excluded_fields' => [
+            'slug',
+            '*url',
+            '*alt',
+            'meta_*',
+            '*_json',
+            '*icon',
+        ],
+    ],
+
+    /**
+     * Other records shown in the preview, such as the articles in an overview,
+     * open in their own editor when clicked, if they have a Filament resource
+     * the user may edit. They are recognised by their title: the record title
+     * attribute of the resource, or else the first of these attributes.
+     */
+    'entries' => [
+        'enabled' => env('FILAMENT_PREVIEW_ENTRIES', true),
+        'title_attributes' => ['title', 'name'],
+    ],
+];

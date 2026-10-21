@@ -1,0 +1,150 @@
+/*
+ * Split-view preview in the Filament panel: while it is open, the editor
+ * becomes a narrow column next to the front-end.
+ */
+html.filament-preview-open {
+    --filament-preview-editor-width: 36rem;
+}
+
+html.filament-preview-open .fi-sidebar,
+html.filament-preview-open .fi-sidebar-close-overlay,
+html.filament-preview-open .fi-topbar-ctn,
+html.filament-preview-open .fi-page .fi-header {
+    display: none;
+}
+
+/* An editor opened in the overlay of another preview shows only the page, without links elsewhere. */
+html.filament-preview-embedded .fi-sidebar,
+html.filament-preview-embedded .fi-sidebar-close-overlay,
+html.filament-preview-embedded .fi-topbar-ctn,
+html.filament-preview-embedded .fi-breadcrumbs {
+    display: none;
+}
+
+html.filament-preview-embedded .fi-main-ctn {
+    width: 100%;
+}
+
+html.filament-preview-open .fi-layout {
+    width: var(--filament-preview-editor-width);
+}
+
+html.filament-preview-open .fi-main-ctn {
+    width: 100%;
+}
+
+/*
+ * Form grids respond to the viewport, which stays wide, so stack them by hand.
+ * Filament sets the column counts inline, hence !important.
+ */
+html.filament-preview-open .fi-main .fi-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+}
+
+html.filament-preview-open .fi-main .fi-grid-col {
+    grid-column: 1 / -1 !important;
+}
+
+/*
+ * Keep the save buttons in reach while scrolling the narrow editor. They are
+ * the last child of the page form, styled like Filament's sticky actions.
+ * overflow-x: hidden on html or body turns it into a scroll container that
+ * never scrolls, which stops sticky from working; clip doesn't.
+ */
+html.filament-preview-open,
+html.filament-preview-open body {
+    overflow-x: clip;
+}
+
+html.filament-preview-open form#form > .fi-sc:last-child {
+    position: sticky;
+    bottom: 1rem;
+    z-index: 10;
+    padding: 1rem;
+    border-radius: 0.75rem;
+    background-color: white;
+    box-shadow:
+        0 0 0 1px color-mix(in oklab, var(--gray-950) 5%, transparent),
+        0 10px 15px -3px rgb(0 0 0 / 0.1),
+        0 4px 6px -4px rgb(0 0 0 / 0.1);
+}
+
+/* The form field that is being edited in the preview. */
+.filament-preview-active-field {
+    outline: 2px solid var(--primary-500);
+    outline-offset: 0.375rem;
+    border-radius: 0.5rem;
+}
+
+.filament-preview-panel {
+    position: fixed;
+    inset-block: 0;
+    right: 0;
+    left: var(--filament-preview-editor-width);
+    z-index: 40;
+    border-left: 1px solid var(--gray-200);
+    background-color: white;
+}
+
+.filament-preview-panel-frame {
+    width: 100%;
+    height: 100%;
+    border: 0;
+}
+
+.filament-preview-panel-close {
+    position: absolute;
+    right: 1rem;
+    bottom: 1rem;
+    border-radius: 9999px;
+    background-color: white;
+    box-shadow:
+        0 0 0 1px color-mix(in oklab, var(--gray-950) 10%, transparent),
+        0 10px 15px -3px rgb(0 0 0 / 0.1),
+        0 4px 6px -4px rgb(0 0 0 / 0.1);
+}
+
+/* The editor of another record, opened by clicking it in the preview. */
+.filament-preview-entry {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: flex;
+    padding: 4rem 2rem 2rem;
+    background-color: color-mix(in oklab, var(--gray-950) 50%, transparent);
+}
+
+.filament-preview-entry-dialog {
+    flex: 1;
+    overflow: hidden;
+    border-radius: 0.75rem;
+    background-color: white;
+    box-shadow:
+        0 20px 25px -5px rgb(0 0 0 / 0.1),
+        0 8px 10px -6px rgb(0 0 0 / 0.1);
+}
+
+.filament-preview-entry-frame {
+    width: 100%;
+    height: 100%;
+    border: 0;
+}
+
+.filament-preview-entry-close {
+    position: absolute;
+    top: 1rem;
+    right: 2rem;
+    border-radius: 9999px;
+    background-color: white;
+}
+
+html.dark.filament-preview-open form#form > .fi-sc:last-child,
+.dark .filament-preview-panel-close,
+.dark .filament-preview-entry-dialog,
+.dark .filament-preview-entry-close {
+    background-color: var(--gray-900);
+}
+
+.dark .filament-preview-panel {
+    border-left-color: color-mix(in oklab, white 10%, transparent);
+}

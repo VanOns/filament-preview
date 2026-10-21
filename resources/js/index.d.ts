@@ -1,0 +1,40 @@
+/** A form field that can be edited inline in the preview. */
+export interface PreviewField {
+    /** Livewire state path of the field in the Filament form, for example `data.title`. */
+    path: string
+    type: 'text' | 'multiline' | 'rich'
+}
+
+/** The inline-editable fields of the current preview, keyed by marker id. */
+export type PreviewFields = Record<string, PreviewField>
+
+export interface InlineEditorOptions {
+    /**
+     * Returns the current inline-editable fields. Defaults to reading the
+     * <x-filament-preview::fields /> Blade component.
+     */
+    getFields?: () => PreviewFields
+
+    /** Re-renders the preview after the form changed. Defaults to a full page reload. */
+    reload?: () => void
+}
+
+export interface InlineEditor {
+    /** Stops inline editing and removes its styles. */
+    destroy: () => void
+}
+
+/** Starts inline editing in the Filament split-view preview. Call it only while rendering a preview. */
+export function createInlineEditor(options?: InlineEditorOptions): InlineEditor
+
+/** Whether a piece of text contains a field or entry marker. */
+export function hasPreviewMarker(text: string): boolean
+
+/** Removes all field and entry markers from a piece of text. */
+export function stripPreviewMarkers(text: string): string
+
+/** The field ids encoded in a piece of text, in order of appearance. */
+export function readPreviewMarkers(text: string): string[]
+
+/** The entry ids encoded in a piece of text, in order of appearance. */
+export function readEntryMarkers(text: string): string[]

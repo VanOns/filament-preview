@@ -1,0 +1,80 @@
+# Configuration
+
+Publish the configuration file to change any of the options below:
+
+```bash
+php artisan vendor:publish --tag=vanons-filament-preview-config
+```
+
+## Route
+
+The preview is served from `/filament-preview/{token}`, named `filament-preview.show`, with the `web` middleware. Change
+the prefix, name or middleware under `route`:
+
+```php
+'route' => [
+    'prefix' => 'preview',
+    'name' => 'filament-preview.show',
+    'middleware' => ['web'],
+],
+```
+
+The prefix can also be set with `FILAMENT_PREVIEW_ROUTE_PREFIX` in your `.env` file.
+
+## Access
+
+Only a logged-in user can open a preview, and only the preview they opened themselves. The default guard is used; set
+`guard`, or `FILAMENT_PREVIEW_GUARD`, when your panel uses another one.
+
+## Cache
+
+The unsaved form state is kept in the cache between the editor and the preview, for 12 hours by default. Set
+`cache.store`, or `FILAMENT_PREVIEW_CACHE_STORE`, to use another store than the default, and `cache.ttl` to change the
+lifetime in seconds.
+
+## Editor width
+
+`editor_width` sets the width of the editor column while the split view is open. Any CSS length works:
+
+```php
+'editor_width' => '40rem',
+```
+
+## Search engines
+
+Every preview response gets the `X-Robots-Tag` header from `robots`, `noindex, nofollow` by default.
+
+## Inline editing
+
+Set `inline_editing.enabled`, or `FILAMENT_PREVIEW_INLINE_EDITING`, to `false` to turn inline editing off. The preview
+still updates live.
+
+`inline_editing.excluded_fields` lists the field names that are never editable inline, because their value isn't shown
+as text. Wildcards are supported:
+
+```php
+'excluded_fields' => [
+    'slug',
+    '*url',
+    '*alt',
+    'meta_*',
+    '*_json',
+    '*icon',
+],
+```
+
+See [Inline editing](usage/inline-editing.md#which-fields-can-be-edited) for the other rules.
+
+## Linked records
+
+Other records shown in the preview open in their own editor when clicked, see
+[Linked records](usage/linked-records.md). Set `entries.enabled`, or `FILAMENT_PREVIEW_ENTRIES`, to `false` to turn this
+off. A record is recognised by its title: the record title attribute of its resource, or else the first of
+`entries.title_attributes` it has:
+
+```php
+'entries' => [
+    'enabled' => true,
+    'title_attributes' => ['title', 'name'],
+],
+```
