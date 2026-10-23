@@ -9,9 +9,11 @@ const CSS = `
     outline-offset: 4px;
 }
 
-:where([data-preview-field]:hover) {
+:where([data-preview-field][data-preview-hover]) {
     outline: 2px dashed var(--filament-preview-accent, #f59e0b);
 }
+
+/* data-preview-hover marks what a click would act on, which :hover can't tell for stretched links. */
 
 /* Another record, which opens in its own editor. */
 :where([data-preview-entry]:not([data-preview-field])) {
@@ -19,7 +21,7 @@ const CSS = `
     outline-offset: 4px;
 }
 
-:where([data-preview-entry]:not([data-preview-field]):hover) {
+:where([data-preview-entry]:not([data-preview-field])[data-preview-hover]) {
     outline: 2px dotted var(--filament-preview-accent, #f59e0b);
 }
 

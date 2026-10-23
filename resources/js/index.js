@@ -283,19 +283,51 @@ export function createInlineEditor({
         for (const element of document.elementsFromPoint(x, y)) {
             const entry = element.closest('[data-preview-entry]')
 
-            if (entry) return entry.dataset.previewEntry
+            if (entry) return entry
         }
 
         return null
     }
 
+    /** @type {HTMLElement | null} */
+    let hoveredElement = null
+    let hoverFrame = 0
+
+    const setHovered = (element) => {
+        if (element === hoveredElement) return
+
+        hoveredElement?.removeAttribute('data-preview-hover')
+        hoveredElement = element
+        element?.setAttribute('data-preview-hover', '')
+    }
+
+    // Outlines what a click would edit or open. CSS :hover can't tell: a link that covers its
+    // card (a stretched link) counts as hovered anywhere in the card.
+    const handlePointerMove = (event) => {
+        cancelAnimationFrame(hoverFrame)
+        hoverFrame = requestAnimationFrame(() => {
+            const field =
+                markedTextAt(event.clientX, event.clientY)?.element ?? event.target.closest?.('[data-preview-field]')
+
+            setHovered(field ?? (activeEdit ? null : entryAt(event.clientX, event.clientY)))
+        })
+    }
+
+    const handlePointerLeave = () => {
+        cancelAnimationFrame(hoverFrame)
+        setHovered(null)
+    }
+
     const finishEditing = (shouldKeep) => {
         if (!activeEdit) return
 
-        const { element, textNode, original, field, hasChanged } = activeEdit
+        const { element, textNode, original, field, hasChanged, handleBlur } = activeEdit
         const value = shouldKeep ? readValue(element, field) : original
         activeEdit = null
 
+        element.removeEventListener('input', handleInput)
+        element.removeEventListener('keydown', handleKeydown)
+        element.removeEventListener('blur', handleBlur)
         element.removeAttribute('contenteditable')
 
         if (textNode) {
@@ -343,7 +375,12 @@ export function createInlineEditor({
         const isRich = field.type === 'rich'
         const textNode = isRich ? null : element.firstChild
         const original = textNode ? textNode.data : element.innerHTML
-        activeEdit = { element, textNode, original, field, hasChanged: false }
+        // Ends this edit only: by the time the element loses focus, another one may have started.
+        const handleBlur = () => {
+            if (activeEdit?.element === element) finishEditing(true)
+        }
+
+        activeEdit = { element, textNode, original, field, hasChanged: false, handleBlur }
 
         if (isRich) {
             element.contentEditable = 'true'
@@ -364,15 +401,7 @@ export function createInlineEditor({
         }
         element.addEventListener('input', handleInput)
         element.addEventListener('keydown', handleKeydown)
-        element.addEventListener(
-            'blur',
-            () => {
-                element.removeEventListener('input', handleInput)
-                element.removeEventListener('keydown', handleKeydown)
-                finishEditing(true)
-            },
-            { once: true },
-        )
+        element.addEventListener('blur', handleBlur)
 
         postToEditor({ type: 'filament-preview:edit-start' })
         postToEditor({ type: 'filament-preview:reveal-field', path: field.path })
@@ -383,7 +412,7 @@ export function createInlineEditor({
         const element = hit?.element ?? event.target.closest('[data-preview-field]')
 
         if (!element) {
-            const entryId = !activeEdit && entryAt(event.clientX, event.clientY)
+            const entryId = !activeEdit && entryAt(event.clientX, event.clientY)?.dataset.previewEntry
 
             if (entryId) {
                 // Open the record in its own editor instead of following its link.
@@ -415,6 +444,10 @@ export function createInlineEditor({
         const field = getFields()?.[fieldId ?? '']
 
         if (!field) return
+
+        // A covering link keeps focus on the text being edited when the click lands
+        // elsewhere in its card, so it never blurs: finish it here.
+        finishEditing(true)
 
         const holdsOnlyThisField =
             !element.hasAttribute('data-preview-mixed') &&
@@ -467,6 +500,8 @@ export function createInlineEditor({
     observer.observe(document.documentElement, { childList: true, characterData: true, subtree: true })
 
     document.addEventListener('click', handleClick, true)
+    document.addEventListener('pointermove', handlePointerMove)
+    document.documentElement.addEventListener('pointerleave', handlePointerLeave)
 
     document.addEventListener('keydown', handleEscape)
     document.addEventListener('keydown', handleSave, true)
@@ -477,6 +512,9 @@ export function createInlineEditor({
             removeStyles()
             observer.disconnect()
             document.removeEventListener('click', handleClick, true)
+            document.removeEventListener('pointermove', handlePointerMove)
+            document.documentElement.removeEventListener('pointerleave', handlePointerLeave)
+            handlePointerLeave()
             document.removeEventListener('keydown', handleEscape)
             document.removeEventListener('keydown', handleSave, true)
             window.removeEventListener('message', handleMessage)
