@@ -29,6 +29,9 @@ class PostResource extends Resource
 
             RichEditor::make('body'),
 
+            // Its marker id, 87400884, has digits only, which PHP turns into an integer key.
+            TextInput::make('subtitle31')->dehydrated(false),
+
             Repeater::make('sections')
                 ->relationship()
                 ->orderColumn('sort')

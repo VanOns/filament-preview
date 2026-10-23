@@ -54,7 +54,7 @@
                     return;
                 }
 
-                const { type, path, value, id } = event.data ?? {};
+                const { type, path, value, id, attachment } = event.data ?? {};
 
                 // The preview may only write form state.
                 if (path !== undefined && (typeof path !== 'string' || ! path.startsWith('data.'))) {
@@ -75,6 +75,10 @@
                     this.revealField(path);
                 } else if (type === 'filament-preview:focus-field') {
                     this.revealField(path, { focus: true });
+                } else if (type === 'filament-preview:edit-link') {
+                    this.$wire.mountAction('editPreviewLink', { path });
+                } else if (type === 'filament-preview:open-image' && typeof path === 'string') {
+                    this.openImage(path, attachment);
                 } else if (type === 'filament-preview:save') {
                     this.save();
                 } else if (type === 'filament-preview:escape' && this.entryUrl) {
@@ -228,7 +232,7 @@
                     return model.value;
                 }
 
-                const entangled = element.getAttribute('x-data')?.match(/\$entangle\('([^']+)'/);
+                const entangled = element.getAttribute('x-data')?.match(/\$(?:wire\.)?entangle\('([^']+)'/);
 
                 if (entangled) {
                     return entangled[1];
@@ -263,19 +267,44 @@
             wrapper?.classList.add('filament-preview-active-field');
         },
 
-        // An input sits inside its field wrapper; a script-driven field is found by its
-        // component wrapper, which holds the field wrapper and the editor.
+        // An input sits inside its field wrapper. A script-driven field is found by its
+        // component wrapper, which holds the field wrapper and the editor, or by an element
+        // inside the field wrapper, such as an image field.
         wrapperOf(field) {
-            return (field.matches('input, textarea, select') ? field.closest('.fi-fo-field') : field.querySelector('.fi-fo-field')) ?? field;
+            if (field.matches('input, textarea, select, button')) {
+                return field.closest('.fi-fo-field') ?? field;
+            }
+
+            return field.querySelector('.fi-fo-field') ?? field.closest('.fi-fo-field') ?? field;
         },
 
         // Inputs bind their state with wire:model; rich editors and other script-driven
-        // fields carry it in their Alpine data instead.
+        // fields carry it in their Alpine data instead. Older image fields only name it in
+        // the click handler of their button.
         findField(path) {
-            const elements = [...this.$wire.$el.querySelectorAll('input, textarea, select, [x-data]')];
+            const elements = [...this.$wire.$el.querySelectorAll('input, textarea, select, [x-data], button')];
+            const quoted = [`'${path}'`, `&quot;${path}&quot;`];
 
             return elements.find((element) => [...element.attributes].some((attribute) => attribute.name.startsWith('wire:model') && attribute.value === path))
-                ?? elements.find((element) => element.getAttribute('x-data')?.includes(`'${path}'`));
+                ?? elements.find((element) => quoted.some((value) => element.getAttribute('x-data')?.includes(value) || element.getAttribute('x-on:click')?.includes(value)));
+        },
+
+        // Does what clicking the image in the form does: opens the attachment library with
+        // that image selected, or with the pick button where the image itself has no action.
+        async openImage(path, attachment) {
+            await this.revealField(path);
+
+            const field = this.findField(path);
+
+            if (! field) {
+                return;
+            }
+
+            const handlers = [...this.wrapperOf(field).querySelectorAll('*')].filter((element) => element.hasAttribute('x-on:click'));
+            const image = handlers.find((element) => element.closest(`[data-attachment-id='${attachment}']`) && element.getAttribute('x-on:click').includes('openBrowser'));
+            const picker = handlers.find((element) => /openBrowser\(|open-attachment-modal/.test(element.getAttribute('x-on:click')));
+
+            (image ?? picker)?.click();
         },
 
         // The deepest repeater or builder item of a path that is on the page. Its wire:key

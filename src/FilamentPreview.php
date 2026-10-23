@@ -17,7 +17,7 @@ class FilamentPreview
     protected bool $isActive = false;
 
     /**
-     * @var array<string, array{path: string, type: string}>
+     * @var array<string, array{path: string, type: string, attachment?: int|string}>
      */
     protected array $fields = [];
 
@@ -38,7 +38,7 @@ class FilamentPreview
     /**
      * Marks the current request as a preview. Called by the preview route.
      *
-     * @param  array<string, array{path: string, type: string}>  $fields
+     * @param  array<string, array{path: string, type: string, attachment?: int|string}>  $fields
      */
     public function activate(array $fields, ?Model $record = null): void
     {
@@ -58,7 +58,7 @@ class FilamentPreview
     /**
      * The inline-editable fields, keyed by the id of the marker in their value.
      *
-     * @return array<string, array{path: string, type: string}>
+     * @return array<string, array{path: string, type: string, attachment?: int|string}>
      */
     public function fields(): array
     {

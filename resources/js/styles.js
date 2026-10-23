@@ -25,6 +25,16 @@ const CSS = `
     outline: 2px dotted var(--filament-preview-accent, #f59e0b);
 }
 
+/* An image that opens the picker of its field. Images are often clipped, so the outline is inside. */
+:where(img[data-preview-image]) {
+    cursor: pointer;
+    outline-offset: -3px;
+}
+
+:where(img[data-preview-image][data-preview-hover]) {
+    outline: 3px dashed var(--filament-preview-accent, #f59e0b);
+}
+
 /* The text of the field that has focus in the form. */
 :where([data-preview-active]) {
     outline: 2px solid var(--filament-preview-accent, #f59e0b);

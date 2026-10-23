@@ -198,3 +198,22 @@ it('closes the overlay with cancel when shown in another preview', function () {
         ->assertSeeHtml('filament-preview:open-entry')
         ->assertSeeHtml('filament-preview:save');
 });
+
+it('lists no images for a form without image fields', function () {
+    $component = livewire(EditPost::class, ['record' => $this->post->getKey()]);
+
+    $types = collect($this->get(previewUrl($component))->json('fields'))->pluck('type')->unique()->all();
+
+    expect($types)->not->toContain('image');
+});
+
+it('keeps marker ids that have digits only', function () {
+    $component = livewire(EditPost::class, ['record' => $this->post->getKey()])
+        ->set('data.subtitle31', 'A subtitle');
+
+    $fields = $this->get(previewUrl($component))->json('fields');
+
+    expect(PreviewMarker::id('data.subtitle31'))->toBe('87400884')
+        ->and($fields)->toHaveKey('87400884')
+        ->and($fields['87400884']['path'])->toBe('data.subtitle31');
+});

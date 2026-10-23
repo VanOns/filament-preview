@@ -2,10 +2,14 @@
 export interface PreviewField {
     /** Livewire state path of the field in the Filament form, for example `data.title`. */
     path: string
-    type: 'text' | 'multiline' | 'rich'
+    type: 'text' | 'multiline' | 'rich' | 'image'
+    /** For images: the attachment the image shows. */
+    attachment?: number | string
+    /** Whether the text is the label of a button or link, edited together with its URL. */
+    link?: boolean
 }
 
-/** The inline-editable fields of the current preview, keyed by marker id. */
+/** The inline-editable fields of the current preview: text fields by marker id, images by file path. */
 export type PreviewFields = Record<string, PreviewField>
 
 export interface InlineEditorOptions {

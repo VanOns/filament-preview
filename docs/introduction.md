@@ -13,6 +13,8 @@ updated as they type, and can edit text by clicking it in the preview, all befor
   published page
 - **Inline editing** — click text, textarea and rich-text values in the preview to edit them in place; changes go
   straight into the form
+- **Buttons and links** — click a button to edit its text, URL and other settings together
+- **Images** — click an image in the preview to pick another one in the attachment library
 - **Linked records** — click another record shown in the preview, such as an article in an overview, to edit it in an
   overlay
 - **Relations** — relationship repeaters and relationship selects are applied to the previewed model

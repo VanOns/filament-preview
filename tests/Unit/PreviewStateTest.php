@@ -52,3 +52,84 @@ it('uses the configured exclusions', function () {
     expect(isTextField(TextInput::make('subtitle')))->toBeFalse()
         ->and(isTextField(TextInput::make('slug')))->toBeTrue();
 });
+
+it('only treats attachment library fields as image fields', function () {
+    $field = TextInput::make('image');
+    Schema::make()->components([$field]);
+
+    expect(PreviewState::isImageField($field))->toBeFalse()
+        ->and(PreviewState::ATTACHMENT_FIELD)->toBe('VanOns\FilamentAttachmentLibrary\Forms\Components\AttachmentField');
+});
+
+function linkFieldNames(array $fields, string $label): array
+{
+    Schema::make()->statePath('data')->components($fields)->getComponents();
+
+    $labelField = collect($fields)->first(fn (Field $field): bool => $field->getName() === $label);
+
+    return array_keys(PreviewState::linkFields($fields, $labelField));
+}
+
+it('groups a label with the link fields that share its name prefix', function () {
+    $fields = [
+        TextInput::make('title'),
+        TextInput::make('primary_label'),
+        TextInput::make('primary_url'),
+        TextInput::make('secondary_label'),
+        TextInput::make('secondary_url'),
+    ];
+
+    expect(linkFieldNames($fields, 'primary_label'))->toBe(['primary_label', 'primary_url']);
+});
+
+it('groups dotted button fields', function () {
+    $fields = [
+        TextInput::make('button.label'),
+        Select::make('button.variant'),
+        TextInput::make('button.external_url'),
+        TextInput::make('title'),
+    ];
+
+    expect(linkFieldNames($fields, 'button.label'))->toBe(['button.label', 'button.variant', 'button.external_url']);
+});
+
+it('does not treat text without a link field as a button', function () {
+    $fields = [
+        TextInput::make('heading'),
+        TextInput::make('heading_size'),
+    ];
+
+    expect(linkFieldNames($fields, 'heading'))->toBe([]);
+});
+
+it('leaves the fields of other buttons out of an unprefixed label', function () {
+    $fields = [
+        TextInput::make('title'),
+        TextInput::make('intro'),
+        TextInput::make('primary_label'),
+        TextInput::make('primary_url'),
+    ];
+
+    expect(linkFieldNames($fields, 'title'))->toBe([]);
+});
+
+it('groups an unprefixed label with the link fields of its item', function () {
+    $fields = [
+        TextInput::make('label'),
+        Select::make('link_type'),
+        TextInput::make('external_url'),
+        Select::make('variant'),
+    ];
+
+    expect(linkFieldNames($fields, 'label'))->toBe(['label', 'link_type', 'external_url', 'variant']);
+});
+
+it('ignores names that only contain a link word', function () {
+    $fields = [
+        TextInput::make('title'),
+        TextInput::make('is_homepage'),
+        TextInput::make('seo.canonical_url'),
+    ];
+
+    expect(linkFieldNames($fields, 'title'))->toBe([]);
+});

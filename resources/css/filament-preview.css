@@ -76,12 +76,13 @@ html.filament-preview-open form#form > .fi-sc:last-child {
     border-radius: 0.5rem;
 }
 
+/* Below Filament's modals (z-index 40), which the form opens, such as the attachment library. */
 .filament-preview-panel {
     position: fixed;
     inset-block: 0;
     right: 0;
     left: var(--filament-preview-editor-width);
-    z-index: 40;
+    z-index: 30;
     border-left: 1px solid var(--gray-200);
     background-color: white;
 }

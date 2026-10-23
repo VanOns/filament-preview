@@ -15,11 +15,16 @@ use Illuminate\Support\Str;
 
 /**
  * Turns the current, unsaved state of a Filament form into the state a
- * previewed model is filled with, and marks the text fields that can be
- * edited inline in the preview.
+ * previewed model is filled with, and marks the text fields and images that
+ * can be edited inline in the preview.
  */
 class PreviewState
 {
+    /**
+     * The image field of van-ons/filament-attachment-library, optional.
+     */
+    public const ATTACHMENT_FIELD = 'VanOns\\FilamentAttachmentLibrary\\Forms\\Components\\AttachmentField';
+
     /**
      * @param  (Closure(Field): bool)|null  $isInlineEditable  Decides per field whether it can be edited inline.
      */
@@ -68,11 +73,16 @@ class PreviewState
     public function editableFields(): array
     {
         $fields = [];
+        $allFields = $this->form->getFlatFields(withHidden: true);
 
         foreach ($this->form->getFlatFields() as $field) {
             $statePath = $field->getStatePath();
 
-            if (blank(data_get($this->form->getLivewire(), $statePath)) || ! $this->isInlineEditable($field)) {
+            if (
+                blank(data_get($this->form->getLivewire(), $statePath))
+                || static::isImageField($field)
+                || ! $this->isInlineEditable($field)
+            ) {
                 continue;
             }
 
@@ -83,10 +93,109 @@ class PreviewState
                     $field instanceof Textarea => 'multiline',
                     default => 'text',
                 },
+                ...(static::linkFields($allFields, $field) === [] ? [] : ['link' => true]),
             ];
         }
 
         return $fields;
+    }
+
+    /**
+     * The fields of the button or link a text field is the label of: the
+     * fields next to it that share its name prefix, such as `primary_label`
+     * and `primary_url`, `button.label` and `button.url`, or the fields of
+     * the repeater item of a `label` that aren't part of another button,
+     * such as `secondary_label` and `secondary_url`. Empty when none of them
+     * holds a URL, a link or a page.
+     *
+     * @param  array<Field>  $allFields  All fields of the form, hidden ones too.
+     * @return array<string, Field> Keyed by their name.
+     */
+    public static function linkFields(array $allFields, Field $label): array
+    {
+        $name = $label->getName();
+        $statePath = $label->getStatePath();
+
+        if (! str_ends_with($statePath, ".{$name}")) {
+            return [];
+        }
+
+        $parentPath = substr($statePath, 0, -strlen(".{$name}"));
+        $prefix = (string) preg_replace('/[^._]+$/', '', $name);
+        $fields = [];
+
+        foreach ($allFields as $field) {
+            $fieldName = $field->getName();
+
+            // Only fields of the same item, not those of a repeater nested in it. Without a
+            // prefix, dotted names belong to a group of their own, such as `seo.*`.
+            $isInGroup = str_starts_with($fieldName, $prefix) && ($prefix !== '' || ! str_contains($fieldName, '.'));
+
+            if ($field->getStatePath() === "{$parentPath}.{$fieldName}" && $isInGroup) {
+                $fields[$fieldName] = $field;
+            }
+        }
+
+        if ($prefix === '') {
+            // Fields of other labelled buttons next to it, such as `secondary_*` next to `secondary_label`.
+            $otherButtons = collect($fields)->keys()
+                ->filter(fn (string $fieldName): bool => preg_match('/^(.+[._])(label|title|text|name)$/', $fieldName) === 1)
+                ->map(fn (string $fieldName): string => (string) preg_replace('/[^._]+$/', '', $fieldName));
+
+            $fields = array_filter(
+                $fields,
+                fn (string $fieldName): bool => ! $otherButtons->contains(fn (string $otherPrefix): bool => str_starts_with($fieldName, $otherPrefix)),
+                ARRAY_FILTER_USE_KEY,
+            );
+        }
+
+        $hasLink = collect($fields)->keys()->contains(
+            fn (string $fieldName): bool => $fieldName !== $name
+                && preg_match('/(^|[._])(url|link|href|page|page_id|link_type)$/i', $fieldName) === 1,
+        );
+
+        return $hasLink ? $fields : [];
+    }
+
+    /**
+     * Images that can be changed by clicking them in the preview, keyed by the
+     * path of their file. A URL can't carry a marker, so the preview finds an
+     * image by the file path in its URL instead.
+     *
+     * @return array<string, array{path: string, type: string, attachment: int|string|null}>
+     */
+    public function editableImages(): array
+    {
+        $images = [];
+
+        foreach ($this->form->getFlatFields() as $field) {
+            if (! static::isImageField($field) || ! $this->isInlineEditable($field) || ! method_exists($field, 'getAttachments')) {
+                continue;
+            }
+
+            foreach ($field->getAttachments() as $attachment) {
+                $filePath = data_get($attachment, 'attachment.full_path');
+
+                // The first field wins when several show the same file.
+                if (is_string($filePath) && filled($filePath)) {
+                    $images[$filePath] ??= [
+                        'path' => $field->getStatePath(),
+                        'type' => 'image',
+                        'attachment' => data_get($attachment, 'id'),
+                    ];
+                }
+            }
+        }
+
+        return $images;
+    }
+
+    /**
+     * Image fields of the attachment library, when that is installed.
+     */
+    public static function isImageField(Field $field): bool
+    {
+        return is_a($field, static::ATTACHMENT_FIELD) && ! $field->isDisabled();
     }
 
     /**
@@ -117,7 +226,7 @@ class PreviewState
     {
         return $this->isInlineEditable
             ? (bool) ($this->isInlineEditable)($field)
-            : static::isTextField($field);
+            : static::isTextField($field) || static::isImageField($field);
     }
 
     /**

@@ -15,7 +15,7 @@ class PreviewStore
     /**
      * @param  class-string<\Illuminate\Database\Eloquent\Model&\VanOns\FilamentPreview\Contracts\Previewable>  $model
      * @param  array<string, mixed>  $state
-     * @param  array<string, array{path: string, type: string}>  $fields
+     * @param  array<string, array{path: string, type: string, attachment?: int|string}>  $fields
      */
     public static function put(string $token, string $model, int|string|null $key, array $state, array $fields): void
     {
@@ -51,7 +51,7 @@ class PreviewStore
      *     model: class-string<\Illuminate\Database\Eloquent\Model&\VanOns\FilamentPreview\Contracts\Previewable>,
      *     key: int|string|null,
      *     state: array<string, mixed>,
-     *     fields: array<string, array{path: string, type: string}>,
+     *     fields: array<string, array{path: string, type: string, attachment?: int|string}>,
      * }|null
      */
     public static function get(string $token): ?array

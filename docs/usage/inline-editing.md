@@ -44,6 +44,46 @@ protected function isInlineEditable(Field $field): bool
 }
 ```
 
+## Buttons and links
+
+Clicking the text of a button or link opens a modal with everything that belongs to it, such as its text, URL, page,
+style and whether it opens in a new tab. The modal uses the fields of the form itself, with their validation and
+options. **Apply** puts the values in the form and updates the preview; saving the record saves them.
+
+A text field counts as the label of a button when a field next to it holds a URL, link or page (a name ending in `url`,
+`link`, `href`, `page`, `page_id` or `link_type`), and only when its text is inside a link or button in the preview. The
+fields that belong together are found by name:
+
+| Label           | Fields in the modal                                                   |
+|-----------------|-----------------------------------------------------------------------|
+| `primary_label` | Every field starting with `primary_`, such as `primary_url`          |
+| `button.label`  | Every field in `button.`, such as `button.page_id` and `button.variant` |
+| `label`         | Every field of its repeater item or block, except those of other buttons and of dotted groups |
+
+Other text inside a link, such as a card description, is still edited in place.
+
+## Images
+
+Images picked with the `AttachmentField` of
+[van-ons/filament-attachment-library](https://github.com/VanOns/filament-attachment-library) can be changed from the
+preview too. Hovering such an image outlines it; clicking it opens the field in the form and does what clicking the
+image there does: the attachment library opens with that image selected. On versions of the library where the image
+itself has no click action, the pick button of the field is used instead. The preview updates as soon as another image
+is picked.
+
+An image is recognised by the path of its file in its URL, in `src` or `srcset`, as a URL can't carry a marker. That has
+two consequences:
+
+- the front-end must show the file itself or a resized version whose URL ends in the file path, as Glide URLs do;
+- when the page shows the same file elsewhere, for example as the author's photo, that copy opens the field too.
+
+Images in CSS backgrounds aren't recognised. Image fields follow `inline_editing.enabled` and `isInlineEditable()` like
+text fields do.
+
+An image field stored in a relation, such as `AttachmentField::make('image')->relationship()`, isn't part of the
+model's attributes. Fill that relation in `fillForPreview()`, see [Relations](models.md#relations), and load it with
+`loadMissing()` in your renderer, so the preview doesn't load the saved images over it.
+
 ## How it works
 
 When the preview is rendered, the value of every inline-editable field gets an invisible marker that identifies the

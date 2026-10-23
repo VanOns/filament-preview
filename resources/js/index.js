@@ -4,8 +4,8 @@ import { injectStyles } from './styles.js'
 export { hasPreviewMarker, readEntryMarkers, readPreviewMarkers, stripPreviewMarkers }
 
 /**
- * @typedef {{ path: string, type: 'text' | 'multiline' | 'rich' }} PreviewField
- * @typedef {Record<string, PreviewField>} PreviewFields
+ * @typedef {{ path: string, type: 'text' | 'multiline' | 'rich' | 'image', attachment?: number | string, link?: boolean }} PreviewField
+ * @typedef {Record<string, PreviewField>} PreviewFields Text fields by marker id, images by file path.
  */
 
 // Text in these can carry markers (e.g. JSON-LD built from content) but can't be clicked.
@@ -17,6 +17,28 @@ const CONTROLS = 'button, label, select, option, input, textarea'
 
 // What clicking a record title opens the record from: the link or card it is in.
 const ENTRY_CONTAINERS = 'a, article, li'
+
+/**
+ * The file paths in the URLs an image loads, decoded: an image is matched to
+ * its field by the path of its file, as its URL can't carry a marker.
+ *
+ * @param {HTMLImageElement} image
+ * @returns {string[]}
+ */
+const imageFilePaths = (image) =>
+    [
+        image.currentSrc,
+        image.getAttribute('src'),
+        ...(image.getAttribute('srcset') ?? '').split(',').map((candidate) => candidate.trim().split(/\s+/)[0]),
+    ]
+        .filter(Boolean)
+        .map((url) => {
+            try {
+                return decodeURIComponent(new URL(url, window.location.href).pathname)
+            } catch {
+                return ''
+            }
+        })
 
 /**
  * Reads the fields rendered by the <x-filament-preview::fields /> Blade component.
@@ -200,7 +222,13 @@ export function createInlineEditor({
     const applyHighlight = () => {
         const fields = getFields() ?? {}
         const ids = Object.keys(fields).filter((id) => fields[id].path === highlightedPath)
-        const elements = ids.flatMap((id) => [...document.querySelectorAll(`[data-preview-fields~="${id}"]`)])
+        const elements = ids.flatMap((id) => [
+            ...document.querySelectorAll(
+                fields[id].type === 'image'
+                    ? `img[data-preview-image="${CSS.escape(id)}"]`
+                    : `[data-preview-fields~="${id}"]`,
+            ),
+        ])
 
         document.querySelectorAll('[data-preview-active]').forEach((element) => {
             if (!elements.includes(element)) element.removeAttribute('data-preview-active')
@@ -274,9 +302,31 @@ export function createInlineEditor({
             }
         })
 
+        markImages()
+
         // Text the front-end rendered again has lost its outline.
         if (highlightedPath) applyHighlight()
     }
+
+    const markImages = () => {
+        const fields = getFields() ?? {}
+        const filePaths = Object.keys(fields).filter((key) => fields[key].type === 'image')
+
+        document.querySelectorAll('img').forEach((image) => {
+            const urls = imageFilePaths(image)
+            const filePath = filePaths.find((path) => urls.some((url) => url.endsWith(`/${path}`)))
+
+            if (filePath && image.dataset.previewImage !== filePath) {
+                image.dataset.previewImage = filePath
+            } else if (!filePath && image.hasAttribute('data-preview-image')) {
+                image.removeAttribute('data-preview-image')
+            }
+        })
+    }
+
+    // The changeable image under a point, also below a link that covers it.
+    const imageAt = (x, y) =>
+        document.elementsFromPoint(x, y).find((element) => element.matches('img[data-preview-image]')) ?? null
 
     // The record under a point, the innermost one when a card shows several.
     const entryAt = (x, y) => {
@@ -309,7 +359,11 @@ export function createInlineEditor({
             const field =
                 markedTextAt(event.clientX, event.clientY)?.element ?? event.target.closest?.('[data-preview-field]')
 
-            setHovered(field ?? (activeEdit ? null : entryAt(event.clientX, event.clientY)))
+            setHovered(
+                field ??
+                    imageAt(event.clientX, event.clientY) ??
+                    (activeEdit ? null : entryAt(event.clientX, event.clientY)),
+            )
         })
     }
 
@@ -412,6 +466,23 @@ export function createInlineEditor({
         const element = hit?.element ?? event.target.closest('[data-preview-field]')
 
         if (!element) {
+            const image = imageAt(event.clientX, event.clientY)
+            const imageField = image && getFields()?.[image.dataset.previewImage ?? '']
+
+            if (imageField) {
+                // Opens the picker of the field in the editor, as clicking the image there does.
+                event.preventDefault()
+                event.stopPropagation()
+                finishEditing(true)
+                postToEditor({
+                    type: 'filament-preview:open-image',
+                    path: imageField.path,
+                    attachment: imageField.attachment,
+                })
+
+                return
+            }
+
             const entryId = !activeEdit && entryAt(event.clientX, event.clientY)?.dataset.previewEntry
 
             if (entryId) {
@@ -448,6 +519,13 @@ export function createInlineEditor({
         // A covering link keeps focus on the text being edited when the click lands
         // elsewhere in its card, so it never blurs: finish it here.
         finishEditing(true)
+
+        // The text of a button or link: edit its text, URL and settings together.
+        if (field.link && element.closest('a[href], button')) {
+            postToEditor({ type: 'filament-preview:edit-link', path: field.path })
+
+            return
+        }
 
         const holdsOnlyThisField =
             !element.hasAttribute('data-preview-mixed') &&
@@ -497,7 +575,13 @@ export function createInlineEditor({
     // Content can render after load (lazy components), so watch the DOM.
     markEditableText()
     const observer = new MutationObserver(markEditableText)
-    observer.observe(document.documentElement, { childList: true, characterData: true, subtree: true })
+    // An image that gets another file only changes its src or srcset.
+    observer.observe(document.documentElement, {
+        childList: true,
+        characterData: true,
+        subtree: true,
+        attributeFilter: ['src', 'srcset'],
+    })
 
     document.addEventListener('click', handleClick, true)
     document.addEventListener('pointermove', handlePointerMove)
