@@ -60,10 +60,13 @@ class PreviewPage
         $images = $isEnabled ? $previewState->editableImages() : [];
         $tenant = Filament::getTenant();
 
+        $state = $previewState->toArray($fields);
+        $fields = $previewState->markedFields($fields);
+
         PreviewStore::put($token, [
             'model' => $page->getModel(),
             'key' => $page->getRecord()?->getKey(),
-            'state' => $previewState->toArray($fields),
+            'state' => $state,
             // Shared with the front-end as one map: fields by marker id, images by file path. A
             // union, as spreading would renumber the ids PHP turns into integers, such as `68698777`.
             'fields' => $fields + $images,

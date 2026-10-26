@@ -29,6 +29,7 @@ page, so there is nothing to click. A field is left out when:
 
 - it is disabled;
 - it is a URL, email, phone, password or numeric input;
+- its value isn't text, such as a rich editor that stores JSON;
 - its name matches one of the `inline_editing.excluded_fields` in the [configuration](../configuration.md), which by
   default covers slugs, URLs, paths, links, email addresses, alt texts, meta fields, JSON and icon names.
 

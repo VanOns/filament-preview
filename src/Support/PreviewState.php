@@ -26,6 +26,13 @@ class PreviewState
     public const ATTACHMENT_FIELD = 'VanOns\\FilamentAttachmentLibrary\\Forms\\Components\\AttachmentField';
 
     /**
+     * The ids of the fields {@see toArray()} put a marker in.
+     *
+     * @var array<int|string, true>
+     */
+    protected array $markedIds = [];
+
+    /**
      * @param  (Closure(Field): bool)|null  $isInlineEditable  Decides per field whether it can be edited inline.
      */
     public function __construct(
@@ -62,6 +69,19 @@ class PreviewState
         }
 
         return $this->markEditableValues($state, $rawState, $editableFields);
+    }
+
+    /**
+     * The fields of {@see editableFields()} that {@see toArray()} marked. A
+     * value that isn't text, such as a rich editor storing JSON, has no marker
+     * and can't be clicked.
+     *
+     * @param  array<string, array{path: string, type: string}>  $editableFields
+     * @return array<string, array{path: string, type: string}>
+     */
+    public function markedFields(array $editableFields): array
+    {
+        return array_intersect_key($editableFields, $this->markedIds);
     }
 
     /**
@@ -268,12 +288,15 @@ class PreviewState
      */
     protected function markEditableValues(array $state, array $rawState, array $editableFields): array
     {
+        $this->markedIds = [];
+
         foreach ($editableFields as $id => $field) {
             $path = $this->toPreviewStatePath($rawState, $state, $field['path']);
             $value = data_get($state, $path);
 
             if (is_string($value) && filled($value)) {
-                data_set($state, $path, $value . PreviewMarker::encode($id));
+                data_set($state, $path, $value . PreviewMarker::encode((string) $id));
+                $this->markedIds[$id] = true;
             }
         }
 
