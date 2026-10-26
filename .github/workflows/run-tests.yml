@@ -107,3 +107,6 @@ jobs:
 
       - name: 🧑‍🔧Run Prettier
         run: npm run format:check
+
+      - name: 📦 Check built script
+        run: npm run build && git diff --exit-code resources/dist
