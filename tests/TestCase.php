@@ -31,6 +31,7 @@ abstract class TestCase extends BaseTestCase
         parent::setUp();
 
         Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Filament::bootCurrentPanel();
     }
 
     protected function getPackageProviders($app): array

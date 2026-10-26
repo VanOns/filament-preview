@@ -2,12 +2,14 @@
     "private": true,
     "type": "module",
     "scripts": {
+        "build": "esbuild resources/js/auto.js --bundle --format=iife --minify --target=es2020 --outfile=resources/dist/filament-preview.js",
         "lint": "eslint resources/js",
         "format": "prettier --write resources/js resources/css",
         "format:check": "prettier --check resources/js resources/css"
     },
     "devDependencies": {
         "@eslint/js": "^10.0.1",
+        "esbuild": "^0.28.2",
         "eslint": "^10.12.0",
         "eslint-config-prettier": "^10.1.8",
         "globals": "^17.13.0",

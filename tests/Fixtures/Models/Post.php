@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Tests\Fixtures\PostRenderer;
 use VanOns\FilamentPreview\Concerns\FillsRelationsForPreview;
+use VanOns\FilamentPreview\Concerns\IsPreviewable;
 use VanOns\FilamentPreview\Contracts\Previewable;
 
 /**
@@ -17,6 +18,9 @@ use VanOns\FilamentPreview\Contracts\Previewable;
 class Post extends Model implements Previewable
 {
     use FillsRelationsForPreview;
+    use IsPreviewable {
+        fillForPreview as fillColumnsForPreview;
+    }
 
     protected $guarded = [];
 
@@ -27,7 +31,7 @@ class Post extends Model implements Previewable
 
     public function fillForPreview(array $state): void
     {
-        $this->fill(collect($state)->only(['title', 'slug', 'intro', 'body'])->all());
+        $this->fillColumnsForPreview($state);
 
         $this->fillHasManyForPreview('sections', $state['sections'] ?? []);
     }

@@ -42,6 +42,13 @@ return [
         'enabled' => env('FILAMENT_PREVIEW_INLINE_EDITING', true),
 
         /**
+         * Adds the inline editor to the HTML of every preview, so the
+         * front-end needs no changes. Turn it off when your front-end starts
+         * the editor itself.
+         */
+        'inject_script' => env('FILAMENT_PREVIEW_INJECT_SCRIPT', true),
+
+        /**
          * Text fields whose value is not shown as text on the front-end, such
          * as slugs, URLs and icon names. A marker in those would break the
          * value. Matched against the field name, wildcards are supported.
@@ -49,6 +56,10 @@ return [
         'excluded_fields' => [
             'slug',
             '*url',
+            '*path',
+            '*link',
+            '*href',
+            '*email',
             '*alt',
             'meta_*',
             '*_json',

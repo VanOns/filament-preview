@@ -4,17 +4,17 @@ namespace VanOns\FilamentPreview;
 
 use Filament\Support\Assets\Css;
 use Filament\Support\Facades\FilamentAsset;
-use Filament\Support\Facades\FilamentView;
-use Filament\View\PanelsRenderHook;
-use Illuminate\Contracts\View\View;
-use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
-use VanOns\FilamentPreview\Concerns\InteractsWithPreview;
+
+use function Livewire\before;
+use function Livewire\on;
+
+use VanOns\FilamentPreview\Support\PreviewPage;
 
 /**
- * Registers the preview route, the split-view panel on pages that use
- * {@see InteractsWithPreview}, the overlay mode of every panel page, and the
- * assets, config, views and translations.
+ * Registers the preview route, the Livewire methods of previewable pages, and
+ * the assets, config, views and translations. The panel parts are added by
+ * {@see FilamentPreviewPlugin}.
  */
 class FilamentPreviewServiceProvider extends ServiceProvider
 {
@@ -27,10 +27,6 @@ class FilamentPreviewServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        Event::listen('eloquent.retrieved: *', function (string $event, array $payload): void {
-            $this->app->make(FilamentPreview::class)->markEntry($payload[0]);
-        });
-
         $this->loadRoutesFrom(__DIR__ . '/../routes/web.php');
 
         $this->loadViewsFrom(__DIR__ . '/../resources/views', 'filament-preview');
@@ -41,17 +37,7 @@ class FilamentPreviewServiceProvider extends ServiceProvider
             Css::make('filament-preview', __DIR__ . '/../resources/css/filament-preview.css'),
         ], package: 'van-ons/filament-preview');
 
-        FilamentView::registerRenderHook(
-            PanelsRenderHook::HEAD_END,
-            fn (): View => view('filament-preview::embedded'),
-        );
-
-        FilamentView::registerRenderHook(
-            PanelsRenderHook::PAGE_END,
-            fn (array $scopes): ?View => $this->usesPreview($scopes)
-                ? view('filament-preview::preview-panel')
-                : null,
-        );
+        $this->registerLivewireHooks();
 
         if ($this->app->runningInConsole()) {
             $this->publishes(
@@ -78,16 +64,33 @@ class FilamentPreviewServiceProvider extends ServiceProvider
     }
 
     /**
-     * @param  array<int, string>  $scopes
+     * Previewable pages get their preview methods and link action from here,
+     * so they don't need a trait.
      */
-    protected function usesPreview(array $scopes): bool
+    protected function registerLivewireHooks(): void
     {
-        foreach ($scopes as $scope) {
-            if (class_exists($scope) && in_array(InteractsWithPreview::class, class_uses_recursive($scope), true)) {
-                return true;
+        // Before the page boots, which resolves a mounted action by its name.
+        before('hydrate', function (object $component): void {
+            if (PreviewPage::supports($component)) {
+                $component->cacheAction(PreviewPage::linkAction());
             }
-        }
+        });
 
-        return false;
+        on('call', function (object $component, string $method, array $params, $componentContext, callable $returnEarly): void {
+            if (! in_array($method, [PreviewPage::STORE_METHOD, PreviewPage::ENTRY_METHOD], true) || ! PreviewPage::supports($component)) {
+                return;
+            }
+
+            $token = $params[0] ?? null;
+
+            abort_unless(is_string($token) && preg_match('/^[A-Za-z0-9]{32,64}$/', $token), 400);
+
+            // Nothing on the page changes, so don't render the form again.
+            $component->skipRender();
+
+            $returnEarly($method === PreviewPage::STORE_METHOD
+                ? PreviewPage::store($component, $token)
+                : PreviewPage::entry($token, (string) ($params[1] ?? '')));
+        });
     }
 }

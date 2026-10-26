@@ -18,6 +18,9 @@ const CONTROLS = 'button, label, select, option, input, textarea'
 // What clicking a record title opens the record from: the link or card it is in.
 const ENTRY_CONTAINERS = 'a, article, li'
 
+// Attributes that can hold a marked value but can't be clicked.
+const TEXT_ATTRIBUTES = ['alt', 'title', 'aria-label', 'placeholder']
+
 /**
  * The file paths in the URLs an image loads, decoded: an image is matched to
  * its field by the path of its file, as its URL can't carry a marker.
@@ -205,6 +208,9 @@ export function createInlineEditor({
     getFields = readFieldsFromDocument,
     reload = () => window.location.reload(),
 } = {}) {
+    // One editor per page: the one the package adds to the preview makes way for the front-end's own.
+    window.filamentPreviewInlineEditor?.destroy()
+
     // One element can show several fields (e.g. street, postcode and city), so
     // the field is tracked per text node; the element only marks it as clickable.
     const fieldIdsByTextNode = new WeakMap()
@@ -254,6 +260,20 @@ export function createInlineEditor({
         if (hasPreviewMarker(document.title)) {
             document.title = stripPreviewMarkers(document.title)
         }
+
+        // Such as og:title, built from the title.
+        document.head.querySelectorAll('meta[content]').forEach((meta) => {
+            if (hasPreviewMarker(meta.content)) meta.content = stripPreviewMarkers(meta.content)
+        })
+
+        // Such as the alt of an image, built from the title of a record.
+        document.body.querySelectorAll(TEXT_ATTRIBUTES.map((name) => `[${name}]`).join(', ')).forEach((element) => {
+            TEXT_ATTRIBUTES.forEach((name) => {
+                const value = element.getAttribute(name)
+
+                if (value && hasPreviewMarker(value)) element.setAttribute(name, stripPreviewMarkers(value))
+            })
+        })
 
         const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
         const markedNodes = []
@@ -324,16 +344,16 @@ export function createInlineEditor({
         })
     }
 
-    // The changeable image under a point, also below a link that covers it.
-    const imageAt = (x, y) =>
-        document.elementsFromPoint(x, y).find((element) => element.matches('img[data-preview-image]')) ?? null
-
-    // The record under a point, the innermost one when a card shows several.
-    const entryAt = (x, y) => {
+    // The changeable image or the record under a point, whichever is on top, such as the title
+    // of a card over its image. An image is also found below a link that covers it, and the
+    // innermost record when a card shows several.
+    const targetAt = (x, y, withEntries) => {
         for (const element of document.elementsFromPoint(x, y)) {
-            const entry = element.closest('[data-preview-entry]')
+            if (element.matches('img[data-preview-image]')) return { image: element }
 
-            if (entry) return entry
+            const entry = withEntries && element.closest('[data-preview-entry]')
+
+            if (entry) return { entry }
         }
 
         return null
@@ -358,12 +378,9 @@ export function createInlineEditor({
         hoverFrame = requestAnimationFrame(() => {
             const field =
                 markedTextAt(event.clientX, event.clientY)?.element ?? event.target.closest?.('[data-preview-field]')
+            const target = field ? null : targetAt(event.clientX, event.clientY, !activeEdit)
 
-            setHovered(
-                field ??
-                    imageAt(event.clientX, event.clientY) ??
-                    (activeEdit ? null : entryAt(event.clientX, event.clientY)),
-            )
+            setHovered(field ?? target?.image ?? target?.entry ?? null)
         })
     }
 
@@ -466,8 +483,8 @@ export function createInlineEditor({
         const element = hit?.element ?? event.target.closest('[data-preview-field]')
 
         if (!element) {
-            const image = imageAt(event.clientX, event.clientY)
-            const imageField = image && getFields()?.[image.dataset.previewImage ?? '']
+            const target = targetAt(event.clientX, event.clientY, !activeEdit)
+            const imageField = target?.image && getFields()?.[target.image.dataset.previewImage ?? '']
 
             if (imageField) {
                 // Opens the picker of the field in the editor, as clicking the image there does.
@@ -483,7 +500,7 @@ export function createInlineEditor({
                 return
             }
 
-            const entryId = !activeEdit && entryAt(event.clientX, event.clientY)?.dataset.previewEntry
+            const entryId = target?.entry?.dataset.previewEntry
 
             if (entryId) {
                 // Open the record in its own editor instead of following its link.
@@ -591,8 +608,10 @@ export function createInlineEditor({
     document.addEventListener('keydown', handleSave, true)
     window.addEventListener('message', handleMessage)
 
-    return {
+    const editor = {
         destroy() {
+            if (window.filamentPreviewInlineEditor === editor) window.filamentPreviewInlineEditor = null
+
             removeStyles()
             observer.disconnect()
             document.removeEventListener('click', handleClick, true)
@@ -604,4 +623,8 @@ export function createInlineEditor({
             window.removeEventListener('message', handleMessage)
         },
     }
+
+    window.filamentPreviewInlineEditor = editor
+
+    return editor
 }

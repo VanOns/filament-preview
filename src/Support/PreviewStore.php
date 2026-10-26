@@ -13,18 +13,18 @@ use Illuminate\Support\Facades\Cache;
 class PreviewStore
 {
     /**
-     * @param  class-string<\Illuminate\Database\Eloquent\Model&\VanOns\FilamentPreview\Contracts\Previewable>  $model
-     * @param  array<string, mixed>  $state
-     * @param  array<string, array{path: string, type: string, attachment?: int|string}>  $fields
+     * @param  array{
+     *     model: class-string<\Illuminate\Database\Eloquent\Model>,
+     *     key: mixed,
+     *     state: array<string, mixed>,
+     *     fields: array<string, array{path: string, type: string, attachment?: int|string|null}>,
+     *     panel?: string|null,
+     *     tenant?: array{class-string<\Illuminate\Database\Eloquent\Model>, int|string}|null,
+     * }  $preview
      */
-    public static function put(string $token, string $model, int|string|null $key, array $state, array $fields): void
+    public static function put(string $token, array $preview): void
     {
-        static::cache()->put(static::cacheKey($token), [
-            'model' => $model,
-            'key' => $key,
-            'state' => $state,
-            'fields' => $fields,
-        ], (int) config('filament-preview.cache.ttl'));
+        static::cache()->put(static::cacheKey($token), $preview, (int) config('filament-preview.cache.ttl'));
     }
 
     /**
@@ -51,7 +51,9 @@ class PreviewStore
      *     model: class-string<\Illuminate\Database\Eloquent\Model&\VanOns\FilamentPreview\Contracts\Previewable>,
      *     key: int|string|null,
      *     state: array<string, mixed>,
-     *     fields: array<string, array{path: string, type: string, attachment?: int|string}>,
+     *     fields: array<string, array{path: string, type: string, attachment?: int|string|null}>,
+     *     panel?: string|null,
+     *     tenant?: array{class-string<\Illuminate\Database\Eloquent\Model>, int|string}|null,
      * }|null
      */
     public static function get(string $token): ?array

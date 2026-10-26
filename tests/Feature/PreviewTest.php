@@ -10,6 +10,7 @@ use Tests\Fixtures\Resources\PostResource;
 use Tests\Fixtures\Resources\PostResource\Pages\CreatePost;
 use Tests\Fixtures\Resources\PostResource\Pages\EditPost;
 use VanOns\FilamentPreview\Support\PreviewMarker;
+use VanOns\FilamentPreview\Support\PreviewPage;
 
 beforeEach(function () {
     $this->signIn();
@@ -18,9 +19,11 @@ beforeEach(function () {
     $this->post->sections()->create(['heading' => 'First section', 'sort' => 0]);
 });
 
+const PREVIEW_TOKEN = 'abcdef0123456789abcdef0123456789';
+
 function previewUrl(Testable $component): string
 {
-    return $component->call('storePreview')->effects['returns'][0];
+    return $component->call(PreviewPage::STORE_METHOD, PREVIEW_TOKEN)->effects['returns'][0];
 }
 
 it('renders unsaved changes without saving them', function () {
@@ -57,7 +60,7 @@ it('marks inline-editable values and lists their fields', function () {
 it('keeps markers out of the form state', function () {
     $component = livewire(EditPost::class, ['record' => $this->post->getKey()]);
 
-    $component->call('storePreview');
+    $component->call(PreviewPage::STORE_METHOD, PREVIEW_TOKEN);
 
     expect(json_encode($component->get('data')))->not->toContain('⁢');
 });
@@ -95,12 +98,6 @@ it('previews a record that has not been created yet', function () {
         ->assertJson(['exists' => false, 'title' => 'Brand new']);
 });
 
-it('reuses the token while the page is open', function () {
-    $component = livewire(EditPost::class, ['record' => $this->post->getKey()]);
-
-    expect(previewUrl($component))->toBe(previewUrl($component));
-});
-
 it('hides previews from guests', function () {
     $url = previewUrl(livewire(EditPost::class, ['record' => $this->post->getKey()]));
 
@@ -118,20 +115,7 @@ it('keys the preview panel, so Livewire keeps it when the markup around it chang
         ->assertSeeHtml('wire:key="filament-preview-panel"');
 });
 
-it('makes cancel close the overlay or the preview while they are open', function (string $page, array $parameters) {
-    $component = livewire($page, $parameters === [] ? [] : ['record' => $this->post->getKey()]);
-
-    $handler = (fn () => $this->getCancelFormAction()->getAlpineClickHandler())->call($component->instance());
-
-    expect($handler)
-        ->toStartWith("document.documentElement.classList.contains('filament-preview-embedded') ? window.parent.postMessage({ type: 'filament-preview:close-entry' }, window.location.origin) : document.documentElement.classList.contains('filament-preview-open') ? \$dispatch('toggle-filament-preview') : (")
-        ->toContain('window.history.back()');
-})->with([
-    'edit page' => [EditPost::class, ['record']],
-    'create page' => [CreatePost::class, []],
-]);
-
-it('adds the preview panel and action to pages that use the trait', function () {
+it('adds the preview panel and button to previewable pages', function () {
     livewire(EditPost::class, ['record' => $this->post->getKey()])
         ->assertSee('toggle-filament-preview', escape: false)
         ->assertSee('filament-preview-panel', escape: false)
@@ -151,8 +135,8 @@ it('marks other records shown in the preview so they open in their own editor', 
 
     expect($response['others'])->toBe(['Other post' . PreviewMarker::encodeEntry($id)])
         ->and($response['entries'])->toBe([$id => $entry])
-        ->and($component->call('resolvePreviewEntry', $id)->effects['returns'][0])->toBe($entry)
-        ->and($component->call('resolvePreviewEntry', 'unknown')->effects['returns'][0])->toBeNull()
+        ->and($component->call(PreviewPage::ENTRY_METHOD, PREVIEW_TOKEN, $id)->effects['returns'][0])->toBe($entry)
+        ->and($component->call(PreviewPage::ENTRY_METHOD, PREVIEW_TOKEN, 'unknown')->effects['returns'][0])->toBeNull()
         ->and(DB::table('posts')->where('id', $other->getKey())->value('title'))->toBe('Other post');
 });
 

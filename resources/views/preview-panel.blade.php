@@ -1,4 +1,4 @@
-{{-- Split-view preview, opened by the PreviewAction of a page that uses InteractsWithPreview. --}}
+{{-- Split-view preview, added by the plugin to the create and edit pages of a previewable model. --}}
 {{-- The key keeps Livewire from replacing the panel when the markup before it changes, such as Filament's action modals. --}}
 <div
     wire:key="filament-preview-panel"
@@ -11,6 +11,8 @@
         refreshTimeout: null,
         removeMessageListener: null,
         entryUrl: null,
+        // Names the stored preview. It is scoped to the user, so the browser can choose it.
+        token: [...crypto.getRandomValues(new Uint8Array(20))].map((byte) => byte.toString(16).padStart(2, '0')).join(''),
 
         init() {
             const scheduleRefresh = () => {
@@ -76,7 +78,7 @@
                 } else if (type === 'filament-preview:focus-field') {
                     this.revealField(path, { focus: true });
                 } else if (type === 'filament-preview:edit-link') {
-                    this.$wire.mountAction('editPreviewLink', { path });
+                    this.$wire.mountAction(@js(\VanOns\FilamentPreview\Support\PreviewPage::LINK_ACTION), { path });
                 } else if (type === 'filament-preview:open-image' && typeof path === 'string') {
                     this.openImage(path, attachment);
                 } else if (type === 'filament-preview:save') {
@@ -104,6 +106,21 @@
                 Livewire.hook('island.morphed', reapplyActiveField),
             ];
 
+            // Cancel goes back in history or to the list, which would leave the page while the
+            // preview is open: close the preview instead. The overlay of another preview closes
+            // itself on cancel already.
+            this.$wire.$el.addEventListener('click', (event) => {
+                const button = event.target.closest('button, a');
+
+                if (! this.isOpen || this.isEmbedded() || ! button?.getAttribute('x-on:click')?.includes('history.back()')) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                this.toggle();
+            }, true);
+
             // Outline in the preview whatever the field that has focus in the form renders.
             this.$wire.$el.addEventListener('focusin', (event) => this.highlightInPreview(this.pathOf(event.target)));
             this.$wire.$el.addEventListener('focusout', () => this.highlightInPreview(null));
@@ -121,6 +138,29 @@
             document.documentElement.classList.remove('filament-preview-open');
         },
 
+        // Stores the form state for the preview and returns its URL.
+        store() {
+            return this.$wire.{{ \VanOns\FilamentPreview\Support\PreviewPage::STORE_METHOD }}(this.token);
+        },
+
+        // Shows the preview at a URL. The frame may have followed a link to another page,
+        // which a refresh message doesn't bring back.
+        show(url) {
+            const frame = this.$refs.frame;
+            let path = null;
+
+            try {
+                path = frame.contentWindow.location.pathname;
+            } catch {}
+
+            if (path === new URL(url).pathname) {
+                frame.contentWindow.postMessage('filament-preview:refresh', window.location.origin);
+            } else {
+                frame.setAttribute('src', url);
+            }
+        },
+
+
         async toggle() {
             // There is no room for a split view on small screens. In an overlay, keep the
             // regular editor rather than leave it.
@@ -130,7 +170,7 @@
                 }
 
                 const previewWindow = window.open('', '_blank');
-                const url = await this.$wire.storePreview();
+                const url = await this.store();
                 previewWindow ? previewWindow.location.href = url : window.open(url, '_blank');
 
                 return;
@@ -144,21 +184,13 @@
                 return;
             }
 
-            // Taken before the round-trip, which may re-render the page around it.
-            const frame = this.$refs.frame;
-            const url = await this.$wire.storePreview();
-
-            if (frame.getAttribute('src') !== url) {
-                frame.setAttribute('src', url);
-            } else {
-                frame.contentWindow?.postMessage('filament-preview:refresh', window.location.origin);
-            }
+            this.show(await this.store());
         },
 
         // Opens the editor of another record shown in the preview, in the split view
         // when that record can be previewed too.
         async openEntry(id) {
-            const entry = await this.$wire.resolvePreviewEntry(id);
+            const entry = await this.$wire.{{ \VanOns\FilamentPreview\Support\PreviewPage::ENTRY_METHOD }}(this.token, id);
 
             if (! entry) {
                 return;
@@ -217,10 +249,7 @@
         },
 
         async refresh() {
-            const frame = this.$refs.frame;
-
-            await this.$wire.storePreview();
-            frame.contentWindow?.postMessage('filament-preview:refresh', window.location.origin);
+            this.show(await this.store());
         },
 
         // The state path of the form field an element belongs to.

@@ -4,9 +4,11 @@ namespace VanOns\FilamentPreview;
 
 use Filament\Facades\Filament;
 use Filament\Resources\Resource;
+use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Database\Eloquent\Model;
-use VanOns\FilamentPreview\Concerns\InteractsWithPreview;
 use VanOns\FilamentPreview\Support\PreviewMarker;
+use VanOns\FilamentPreview\Support\PreviewPage;
+use WeakMap;
 
 /**
  * Knows whether the current request renders a preview, and which form fields
@@ -29,6 +31,18 @@ class FilamentPreview
     protected ?Model $record = null;
 
     /**
+     * The panel and tenant the preview was opened from, used to link other records to their editor.
+     */
+    protected ?string $panel = null;
+
+    protected ?Model $tenant = null;
+
+    /**
+     * @var WeakMap<Dispatcher, true>|null
+     */
+    protected static ?WeakMap $listeningOn = null;
+
+    /**
      * The resource and panel of each model class, or null when it has none.
      *
      * @var array<class-string<Model>, array{class-string<resource>, string}|null>
@@ -40,11 +54,15 @@ class FilamentPreview
      *
      * @param  array<string, array{path: string, type: string, attachment?: int|string}>  $fields
      */
-    public function activate(array $fields, ?Model $record = null): void
+    public function activate(array $fields, ?Model $record = null, ?string $panel = null, ?Model $tenant = null): void
     {
         $this->isActive = true;
         $this->fields = $fields;
         $this->record = $record;
+        $this->panel = $panel;
+        $this->tenant = $tenant;
+
+        $this->listenForEntries();
     }
 
     /**
@@ -80,7 +98,7 @@ class FilamentPreview
     /**
      * Marks the title of a record loaded while rendering the preview, so it
      * can be clicked to edit that record, if the user may edit it. Called for
-     * every record loaded, also outside previews.
+     * every record loaded once a preview is active.
      */
     public function markEntry(Model $model): void
     {
@@ -105,8 +123,13 @@ class FilamentPreview
             return;
         }
 
-        // A resource whose URL needs more than the record, such as a tenant, can't be opened either.
-        $url = rescue(fn (): string => $resource::getUrl('edit', ['record' => $model], panel: $panel), report: false);
+        // A resource whose URL needs more than the record and tenant can't be opened.
+        $url = rescue(fn (): string => $resource::getUrl(
+            'edit',
+            ['record' => $model],
+            panel: $panel,
+            tenant: $panel === $this->panel ? $this->tenant : null,
+        ), report: false);
 
         if (! $url) {
             return;
@@ -116,11 +139,7 @@ class FilamentPreview
 
         $this->entries[$id] = [
             'url' => $url,
-            'previewable' => in_array(
-                InteractsWithPreview::class,
-                class_uses_recursive($resource::getPages()['edit']->getPage()),
-                true,
-            ),
+            'previewable' => PreviewPage::supports($resource::getPages()['edit']->getPage(), Filament::getPanel($panel)),
         ];
 
         // Synced, so the marker never counts as a change if the record is saved.
@@ -139,7 +158,11 @@ class FilamentPreview
             return $this->resources[$model::class];
         }
 
-        foreach (Filament::getPanels() as $panel) {
+        // The panel the preview was opened from first, as that is where its tenant applies.
+        $panels = Filament::getPanels();
+        uasort($panels, fn ($a, $b): int => ($b->getId() === $this->panel) <=> ($a->getId() === $this->panel));
+
+        foreach ($panels as $panel) {
             $resource = $panel->getModelResource($model);
 
             if ($resource) {
@@ -172,5 +195,26 @@ class FilamentPreview
         }
 
         return null;
+    }
+
+    /**
+     * Records are marked as they are loaded. Only listens once a preview is
+     * active, so other requests don't pay for it.
+     */
+    protected function listenForEntries(): void
+    {
+        $events = app('events');
+
+        static::$listeningOn ??= new WeakMap();
+
+        if (isset(static::$listeningOn[$events])) {
+            return;
+        }
+
+        static::$listeningOn[$events] = true;
+
+        $events->listen('eloquent.retrieved: *', function (string $event, array $payload): void {
+            app(static::class)->markEntry($payload[0]);
+        });
     }
 }
