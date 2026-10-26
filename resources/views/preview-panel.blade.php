@@ -15,7 +15,8 @@
         refreshTimeout: null,
         removeMessageListener: null,
         entryUrl: null,
-        // The device the preview is shown on, remembered across pages.
+        // The device the preview is shown on. It opens on desktop; the responsive size is
+        // remembered across pages.
         device: 'desktop',
         isLandscape: false,
         // The size of the responsive view, typed or dragged.
@@ -46,14 +47,10 @@
 
         init() {
             try {
-                ({ device: this.device = 'desktop', isLandscape: this.isLandscape = false, width: this.width = null, height: this.height = null } = JSON.parse(localStorage.getItem('filament-preview-device')) ?? {});
+                ({ width: this.width = null, height: this.height = null } = JSON.parse(localStorage.getItem('filament-preview-size')) ?? {});
             } catch {}
 
-            if (this.device !== 'responsive' && ! this.devices[this.device]) {
-                this.device = 'desktop';
-            }
-
-            ['device', 'isLandscape', 'width', 'height'].forEach((property) => this.$watch(property, () => this.rememberDevice()));
+            ['width', 'height'].forEach((property) => this.$watch(property, () => this.rememberSize()));
 
             // A device that doesn't fit is scaled down, so track the room there is.
             new ResizeObserver(([entry]) => {
@@ -190,8 +187,8 @@
             document.documentElement.classList.remove('filament-preview-open');
         },
 
-        rememberDevice() {
-            localStorage.setItem('filament-preview-device', JSON.stringify({ device: this.device, isLandscape: this.isLandscape, width: this.width, height: this.height }));
+        rememberSize() {
+            localStorage.setItem('filament-preview-size', JSON.stringify({ width: this.width, height: this.height }));
         },
 
         setDevice(device) {
@@ -440,6 +437,11 @@
             }
 
             this.isOpen = ! this.isOpen;
+
+            if (this.isOpen) {
+                this.device = 'desktop';
+                this.isLandscape = false;
+            }
             document.documentElement.style.setProperty('--filament-preview-editor-width', @js(config('filament-preview.editor_width')));
             document.documentElement.classList.toggle('filament-preview-open', this.isOpen);
 

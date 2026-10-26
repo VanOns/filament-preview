@@ -30,7 +30,8 @@ preview, so on a smaller screen it shows the desktop layout zoomed out instead o
 
 **Responsive** shows the page at a size of your own: type the width and height in the bar, or drag the grips on the
 right edge, bottom edge and corner of the page. Rotate swaps the width and height. The sizes of the devices can be
-changed in the [configuration](../configuration.md#devices), and the choice is remembered in the browser.
+changed in the [configuration](../configuration.md#devices). The preview always opens on desktop; the responsive size
+is remembered in the browser.
 
 Every change to the form, from typing to adding a repeater item, stores the current form state and reloads the preview
 shortly after. Nothing is saved to the database until the editor saves the form as usual.
