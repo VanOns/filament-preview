@@ -1,9 +1,12 @@
+<p align="center" class="filament-hidden"><img src="art/social-card.png" alt="Social card of Filament Preview"></p>
+
 # Filament Preview
 
 [![Latest version on GitHub](https://img.shields.io/github/release/VanOns/filament-preview.svg?style=flat-square)](https://github.com/VanOns/filament-preview/releases)
 [![Total downloads](https://img.shields.io/packagist/dt/van-ons/filament-preview.svg?style=flat-square)](https://packagist.org/packages/van-ons/filament-preview)
 [![GitHub issues](https://img.shields.io/github/issues/VanOns/filament-preview?style=flat-square)](https://github.com/VanOns/filament-preview/issues)
 [![License](https://img.shields.io/github/license/VanOns/filament-preview?style=flat-square)](https://github.com/VanOns/filament-preview/blob/main/LICENSE.md)
+[![Plumb score](https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fplumbphp.dev%2Fbadges%2Fvan-ons%2Ffilament-preview%2Fcomposite.svg&search=%3Ctitle%3Eplumb%3A%5Cs%2A%28%5B%5E%3C%5D%2B%29%3C&replace=%241&label=plumb&style=flat-square)](https://plumbphp.dev/van-ons/filament-preview)
 
 Live split-view preview with inline editing for Filament resources. Editors see the real front-end next to the form,
 updated as they type, and can edit text by clicking it in the preview, all before saving.
@@ -30,7 +33,7 @@ php artisan filament:assets
 Make the model previewable, and point it at the class that renders it on the front-end:
 
 ```php
-use VanOns\FilamentPreview\Concerns\IsPreviewable;
+use VanOns\FilamentPreview\Traits\IsPreviewable;
 use VanOns\FilamentPreview\Contracts\Previewable;
 
 class Page extends Model implements Previewable
