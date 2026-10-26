@@ -4,7 +4,7 @@ import { injectStyles } from './styles.js'
 export { hasPreviewMarker, readEntryMarkers, readPreviewMarkers, stripPreviewMarkers }
 
 /**
- * @typedef {{ path: string, type: 'text' | 'multiline' | 'rich' | 'image', attachment?: number | string, link?: boolean }} PreviewField
+ * @typedef {{ path: string, type: 'text' | 'multiline' | 'rich' | 'image', attachment?: number | string, link?: boolean, document?: boolean }} PreviewField
  * @typedef {Record<string, PreviewField>} PreviewFields Text fields by marker id, images by file path.
  */
 
@@ -17,6 +17,9 @@ const CONTROLS = 'button, label, select, option, input, textarea'
 
 // What clicking a record title opens the record from: the link or card it is in.
 const ENTRY_CONTAINERS = 'a, article, li'
+
+// Elements rich text formats its text with, which belong to the text being edited.
+const TEXT_FORMATTING = 'a, b, strong, i, em, u, s, del, sub, sup, code, mark, small'
 
 // Attributes that can hold a marked value but can't be clicked.
 const TEXT_ATTRIBUTES = ['alt', 'title', 'aria-label', 'placeholder']
@@ -98,8 +101,26 @@ const readText = (node) =>
  * @param {PreviewField} field
  * @returns {string}
  */
+/**
+ * The HTML of edited rich text, without the attributes the preview added.
+ *
+ * @param {HTMLElement} element
+ * @returns {string}
+ */
+const readHtml = (element) => {
+    const clone = element.cloneNode(true)
+
+    clone.querySelectorAll('*').forEach((child) => {
+        for (const { name } of [...child.attributes]) {
+            if (name.startsWith('data-preview-') || name === 'contenteditable') child.removeAttribute(name)
+        }
+    })
+
+    return clone.innerHTML
+}
+
 const readValue = (element, field) => {
-    if (field.type === 'rich') return element.innerHTML
+    if (field.type === 'rich') return readHtml(element)
 
     const text = readText(element).replace(/\n$/, '')
 
@@ -357,6 +378,32 @@ export function createInlineEditor({
         })
     }
 
+    // The element that holds all texts of a rich-text document: the smallest one around them,
+    // but not formatting of the text itself, such as bold. Null when it holds other text too,
+    // which editing would put in the field.
+    const documentElementOf = (fieldId) => {
+        const elements = [...document.querySelectorAll(`[data-preview-fields~="${fieldId}"]`)]
+        let container = elements[0]
+
+        while (container && !elements.every((element) => container.contains(element))) {
+            container = container.parentElement
+        }
+
+        while (container?.parentElement && container.matches(TEXT_FORMATTING)) {
+            container = container.parentElement
+        }
+
+        if (!container) return null
+
+        const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT)
+
+        while (walker.nextNode()) {
+            if (walker.currentNode.data.trim() && fieldIdsByTextNode.get(walker.currentNode) !== fieldId) return null
+        }
+
+        return container
+    }
+
     // The changeable image or the record under a point, whichever is on top, such as the title
     // of a card over its image. An image is also found below a link that covers it, and the
     // innermost record when a card shows several.
@@ -532,7 +579,7 @@ export function createInlineEditor({
         event.preventDefault()
         event.stopPropagation()
 
-        if (activeEdit?.element === element) {
+        if (activeEdit?.element.contains(element)) {
             // A covering link keeps the browser from moving the caret; a selection stays.
             if (hit && window.getSelection()?.isCollapsed) {
                 placeCaretAt(hit.textNode, event.clientX, event.clientY)
@@ -557,12 +604,24 @@ export function createInlineEditor({
             return
         }
 
+        if (field.type === 'rich') {
+            const container = field.document ? documentElementOf(fieldId) : element
+
+            if (container) {
+                startEditing(container, field, hit, event)
+            } else {
+                postToEditor({ type: 'filament-preview:focus-field', path: field.path })
+            }
+
+            return
+        }
+
         const holdsOnlyThisField =
             !element.hasAttribute('data-preview-mixed') &&
             element.childNodes.length === 1 &&
             element.firstChild instanceof Text
 
-        if (field.type === 'rich' || holdsOnlyThisField) {
+        if (holdsOnlyThisField) {
             startEditing(element, field, hit, event)
         } else {
             postToEditor({ type: 'filament-preview:focus-field', path: field.path })

@@ -26,9 +26,10 @@ class PreviewState
     public const ATTACHMENT_FIELD = 'VanOns\\FilamentAttachmentLibrary\\Forms\\Components\\AttachmentField';
 
     /**
-     * The ids of the fields {@see toArray()} put a marker in.
+     * The ids of the fields {@see toArray()} put a marker in, and whether the
+     * value was a rich-text document, which has a marker in each of its texts.
      *
-     * @var array<int|string, true>
+     * @var array<int|string, bool>
      */
     protected array $markedIds = [];
 
@@ -73,15 +74,23 @@ class PreviewState
 
     /**
      * The fields of {@see editableFields()} that {@see toArray()} marked. A
-     * value that isn't text, such as a rich editor storing JSON, has no marker
-     * and can't be clicked.
+     * value without text has no marker and can't be clicked. Rich text stored
+     * as a document is flagged, so the front-end edits all of its texts.
      *
      * @param  array<string, array{path: string, type: string}>  $editableFields
-     * @return array<string, array{path: string, type: string}>
+     * @return array<string, array{path: string, type: string, document?: true}>
      */
     public function markedFields(array $editableFields): array
     {
-        return array_intersect_key($editableFields, $this->markedIds);
+        $fields = array_intersect_key($editableFields, $this->markedIds);
+
+        foreach ($fields as $id => $field) {
+            if ($this->markedIds[$id]) {
+                $fields[$id]['document'] = true;
+            }
+        }
+
+        return $fields;
     }
 
     /**
@@ -278,8 +287,10 @@ class PreviewState
     }
 
     /**
-     * Appends a marker to every inline-editable value. Rich text is HTML by
-     * now, so its marker ends up directly inside the element it renders in.
+     * Appends a marker to every inline-editable value. Rich text stored as HTML
+     * gets one after its HTML, so it ends up directly inside the element the
+     * text renders in. Rich text stored as a document, such as a rich editor
+     * with `json()`, gets one in each of its texts.
      *
      * @param  array<string, mixed>  $state
      * @param  array<string, mixed>  $rawState
@@ -294,13 +305,47 @@ class PreviewState
             $path = $this->toPreviewStatePath($rawState, $state, $field['path']);
             $value = data_get($state, $path);
 
+            $marker = PreviewMarker::encode((string) $id);
+
             if (is_string($value) && filled($value)) {
-                data_set($state, $path, $value . PreviewMarker::encode((string) $id));
-                $this->markedIds[$id] = true;
+                data_set($state, $path, $value . $marker);
+                $this->markedIds[$id] = false;
+            } elseif (is_array($value) && ($value['type'] ?? null) === 'doc') {
+                $count = 0;
+                $document = $this->markDocument($value, $marker, $count);
+
+                if ($count > 0) {
+                    data_set($state, $path, $document);
+                    $this->markedIds[$id] = true;
+                }
             }
         }
 
         return $state;
+    }
+
+    /**
+     * Appends a marker to every text of a rich-text document.
+     *
+     * @param  array<string, mixed>  $node
+     * @return array<string, mixed>
+     */
+    protected function markDocument(array $node, string $marker, int &$count): array
+    {
+        if (($node['type'] ?? null) === 'text' && is_string($node['text'] ?? null) && $node['text'] !== '') {
+            $node['text'] .= $marker;
+            $count++;
+        }
+
+        if (is_array($node['content'] ?? null)) {
+            foreach ($node['content'] as $index => $child) {
+                if (is_array($child)) {
+                    $node['content'][$index] = $this->markDocument($child, $marker, $count);
+                }
+            }
+        }
+
+        return $node;
     }
 
     /**

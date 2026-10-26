@@ -29,7 +29,6 @@ page, so there is nothing to click. A field is left out when:
 
 - it is disabled;
 - it is a URL, email, phone, password or numeric input;
-- its value isn't text, such as a rich editor that stores JSON;
 - its name matches one of the `inline_editing.excluded_fields` in the [configuration](../configuration.md), which by
   default covers slugs, URLs, paths, links, email addresses, alt texts, meta fields, JSON and icon names.
 
@@ -50,6 +49,16 @@ class EditProduct extends EditRecord
     }
 }
 ```
+
+## Rich text
+
+Rich editors can be edited inline whether they store HTML or JSON (`json()`). Clicking the text makes all of it
+editable at once, with its formatting, links and lists; the rich editor in the form turns the result back into its own
+format. Enter starts a new paragraph or list item.
+
+The text is edited where your front-end renders it. When the element around it also shows other text, such as a
+heading next to a JSON rich text rendered in the same element, editing it there would put that text in the field too:
+clicking it then scrolls the form to the field and focuses it instead.
 
 ## Buttons and links
 
@@ -95,6 +104,6 @@ model's attributes. Fill that relation in `fillForPreview()`, see [Relations](mo
 ## How it works
 
 When the preview is rendered, the value of every inline-editable field gets an invisible marker that identifies the
-field. The script removes the markers from the page and remembers which text belongs to which field. Clicking that
+field; rich text stored as JSON gets one in each of its texts. The script removes the markers from the page and remembers which text belongs to which field. Clicking that
 text makes it editable, and every keystroke is sent to the form. The form state itself never contains markers, so they
 can't end up in a save.

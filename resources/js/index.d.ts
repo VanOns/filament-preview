@@ -7,6 +7,8 @@ export interface PreviewField {
     attachment?: number | string
     /** Whether the text is the label of a button or link, edited together with its URL. */
     link?: boolean
+    /** For rich text: whether it is a document, such as a rich editor storing JSON, with a marker in each text. */
+    document?: boolean
 }
 
 /** The inline-editable fields of the current preview: text fields by marker id, images by file path. */
