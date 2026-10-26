@@ -25,9 +25,10 @@ No setup is needed. A record loaded while rendering the preview can be opened wh
 
 The previewed record itself is never one of them.
 
-Clicking anywhere in the link, card (`<article>`) or list item that shows the title opens the record. When a card
-shows several records, such as an article and its categories, the card opens the record whose title is a heading;
-the others open from their own title only. Titles inside buttons, labels and form controls, such as category filters,
+Clicking anywhere in the link, card (`<article>`) or list item that shows the title opens the record, also its image.
+When a card shows several records, such as an article and its categories, the card opens the record whose title is a
+heading, or else the first title that isn't a badge (an inline element, or one placed on top of the card); the others
+open from their own title only. Titles inside buttons, labels and form controls, such as category filters,
 keep working as they are.
 
 ## How it works

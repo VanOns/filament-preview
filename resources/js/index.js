@@ -309,18 +309,28 @@ export function createInlineEditor({
         })
 
         // A card can show several records, such as an article and its categories. The card
-        // opens the record whose title is its heading, a title outside headings only itself.
-        const isHeading = ({ element }) => Boolean(element.closest('h1, h2, h3, h4, h5, h6'))
+        // opens the record whose title is its heading, or else the first title that isn't a
+        // badge (inline, or placed on top of the card); other titles open only their own record.
+        const rank = ({ element }) => {
+            if (element.closest('h1, h2, h3, h4, h5, h6')) return 0
 
-        ;[...entries.filter(isHeading), ...entries.filter((entry) => !isHeading(entry))].forEach(({ element, id }) => {
-            element.dataset.previewEntry = id
+            const { display, position } = getComputedStyle(element)
 
-            const container = element.parentElement?.closest(ENTRY_CONTAINERS)
+            return display.startsWith('inline') || position === 'absolute' || position === 'fixed' ? 2 : 1
+        }
 
-            if (container && !container.dataset.previewEntry) {
-                container.dataset.previewEntry = id
-            }
-        })
+        entries
+            .map((entry) => ({ ...entry, rank: rank(entry) }))
+            .sort((a, b) => a.rank - b.rank)
+            .forEach(({ element, id }) => {
+                element.dataset.previewEntry = id
+
+                const container = element.parentElement?.closest(ENTRY_CONTAINERS)
+
+                if (container && !container.dataset.previewEntry) {
+                    container.dataset.previewEntry = id
+                }
+            })
 
         markImages()
 
@@ -334,7 +344,10 @@ export function createInlineEditor({
 
         document.querySelectorAll('img').forEach((image) => {
             const urls = imageFilePaths(image)
-            const filePath = filePaths.find((path) => urls.some((url) => url.endsWith(`/${path}`)))
+            // An image in the card of another record is that record's, even when it shows the same file.
+            const filePath =
+                !image.closest('[data-preview-entry]') &&
+                filePaths.find((path) => urls.some((url) => url.endsWith(`/${path}`)))
 
             if (filePath && image.dataset.previewImage !== filePath) {
                 image.dataset.previewImage = filePath
