@@ -2,6 +2,7 @@
 
 namespace VanOns\FilamentPreview\Http\Controllers;
 
+use Illuminate\Cache\CacheManager;
 use Illuminate\Contracts\Support\Responsable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -11,6 +12,7 @@ use Illuminate\Support\Facades\Vite;
 use Symfony\Component\HttpFoundation\Response;
 use VanOns\FilamentPreview\Contracts\RendersPreview;
 use VanOns\FilamentPreview\FilamentPreview;
+use VanOns\FilamentPreview\Support\PreviewCacheStore;
 use VanOns\FilamentPreview\Support\PreviewStore;
 
 /**
@@ -22,6 +24,10 @@ class PreviewController extends Controller
     public function __invoke(Request $request, FilamentPreview $preview, string $token): Response
     {
         abort_unless(Auth::guard(config('filament-preview.guard'))->check(), 404);
+
+        if (config('filament-preview.cache.isolate')) {
+            $this->isolateCache();
+        }
 
         $stored = PreviewStore::get($token) ?? abort(404);
 
@@ -51,6 +57,31 @@ class PreviewController extends Controller
         }
 
         return $response;
+    }
+
+    /**
+     * Keeps what the preview writes to the app's default cache in memory, so
+     * unsaved content never reaches visitors. The preview's own state stays in
+     * the real store.
+     */
+    protected function isolateCache(): void
+    {
+        /** @var CacheManager $cache */
+        $cache = app('cache');
+        $default = $cache->getDefaultDriver();
+
+        config(['filament-preview.cache.store' => config('filament-preview.cache.store') ?? $default]);
+
+        $store = $cache->store($default)->getStore();
+
+        // A long-running worker may still hold the store of an earlier preview.
+        $cache->forgetDriver('filament-preview');
+        $cache->extend('filament-preview', fn () => $cache->repository(new PreviewCacheStore($store)));
+        config(['cache.stores.filament-preview' => ['driver' => 'filament-preview']]);
+        $cache->setDefaultDriver('filament-preview');
+
+        // Resolved again from the new default when the renderer asks for it.
+        app()->forgetInstance('cache.store');
     }
 
     /**

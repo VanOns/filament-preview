@@ -61,6 +61,7 @@ $panel->plugin(FilamentPreviewPlugin::make());
 | `route.middleware` | `['web']` | |
 | `guard` | `null` | Guard a visitor must be logged in with. Env: `FILAMENT_PREVIEW_GUARD`. |
 | `cache.store` / `cache.ttl` | `null` / `43200` | Where unsaved state is kept, in seconds. |
+| `cache.isolate` | `true` | Cache writes while a preview renders stay in memory, so unsaved content never reaches visitors. |
 | `editor_width` | `36rem` | Width of the editor column in the split view. |
 | `robots` | `noindex, nofollow` | `X-Robots-Tag` on preview responses. |
 | `inline_editing.enabled` | `true` | Env: `FILAMENT_PREVIEW_INLINE_EDITING`. |

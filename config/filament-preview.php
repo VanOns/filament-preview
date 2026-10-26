@@ -24,6 +24,13 @@ return [
     'cache' => [
         'store' => env('FILAMENT_PREVIEW_CACHE_STORE'),
         'ttl' => 60 * 60 * 12,
+
+        /**
+         * What the front-end writes to the default cache while rendering a
+         * preview stays in memory, so unsaved content never reaches visitors.
+         * Reading from the cache works as usual.
+         */
+        'isolate' => true,
     ],
 
     /**

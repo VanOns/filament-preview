@@ -32,6 +32,10 @@ The unsaved form state is kept in the cache between the editor and the preview, 
 `cache.store`, or `FILAMENT_PREVIEW_CACHE_STORE`, to use another store than the default, and `cache.ttl` to change the
 lifetime in seconds.
 
+While a preview renders, what your front-end writes to the default cache, such as a cached menu or page fragment,
+stays in memory for that request: unsaved content never ends up in the cache your visitors are served from. Reading
+from the cache works as usual. Set `cache.isolate` to `false` to turn this off.
+
 ## Editor width
 
 `editor_width` sets the width of the editor column while the split view is open. Any CSS length works:
