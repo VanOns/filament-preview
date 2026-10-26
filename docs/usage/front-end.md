@@ -107,7 +107,8 @@ front-end CSS:
 }
 ```
 
-The styles have no specificity, so any rule of your own for `[data-preview-field]` overrides them.
+The styles are in a cascade layer before your own CSS, so they never change how your site looks, and any rule of your
+own for `[data-preview-field]` overrides them.
 
 ## Values used as something other than text
 
