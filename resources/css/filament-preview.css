@@ -116,7 +116,8 @@ html.filament-preview-open form#form > .fi-sc:last-child {
     background-color: var(--gray-200);
 }
 
-.filament-preview-toolbar .fi-icon-btn.filament-preview-toolbar-active {
+.filament-preview-toolbar .fi-icon-btn.filament-preview-toolbar-active,
+.filament-preview-format .fi-icon-btn.filament-preview-toolbar-active {
     background-color: var(--gray-100);
     color: var(--primary-600);
 }
@@ -340,7 +341,8 @@ html.dark.filament-preview-open form#form > .fi-sc:last-child,
     background-color: color-mix(in oklab, white 10%, transparent);
 }
 
-.dark .filament-preview-toolbar .fi-icon-btn.filament-preview-toolbar-active {
+.dark .filament-preview-toolbar .fi-icon-btn.filament-preview-toolbar-active,
+.dark .filament-preview-format .fi-icon-btn.filament-preview-toolbar-active {
     background-color: color-mix(in oklab, white 5%, transparent);
     color: var(--primary-400);
 }
