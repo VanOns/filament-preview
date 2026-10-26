@@ -9,7 +9,8 @@ const DIGITS = [0x200c, 0x200d, 0x2060, 0xfeff].map((codePoint) => String.fromCo
 const ENCODED = `((?:${DIGITS.join('|')}){16})`
 const MARKER_PATTERN = new RegExp(`${START}${ENCODED}${END}`, 'g')
 const ENTRY_MARKER_PATTERN = new RegExp(`${ENTRY_START}${ENCODED}${END}`, 'g')
-const ANY_MARKER_PATTERN = new RegExp(`(?:${START}|${ENTRY_START})${ENCODED}${END}`, 'g')
+// Also a marker cut off by a length limit, such as Str::limit().
+const ANY_MARKER_PATTERN = new RegExp(`(?:${START}|${ENTRY_START})(?:${DIGITS.join('|')}){0,16}${END}?`, 'g')
 
 const decode = (encoded) => {
     let id = ''

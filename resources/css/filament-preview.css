@@ -80,13 +80,13 @@ html.filament-preview-open form#form > .fi-sc:last-child {
 .filament-preview-panel {
     position: fixed;
     inset-block: 0;
-    right: 0;
-    left: var(--filament-preview-editor-width);
+    inset-inline: var(--filament-preview-editor-width) 0;
     z-index: 30;
     display: flex;
     flex-direction: column;
-    border-left: 1px solid var(--gray-200);
+    border-inline-start: 1px solid var(--gray-200);
     background-color: white;
+    container-type: inline-size;
 }
 
 /* Close on the side of the editor, the devices in the middle. */
@@ -261,10 +261,6 @@ html.filament-preview-open form#form > .fi-sc:last-child {
 }
 
 /* A narrow preview keeps everything on one line: close shows its icon only. */
-.filament-preview-panel {
-    container-type: inline-size;
-}
-
 @container (max-width: 40rem) {
     .filament-preview-toolbar {
         grid-template-columns: auto 1fr;
@@ -317,7 +313,7 @@ html.filament-preview-open form#form > .fi-sc:last-child {
 .filament-preview-entry-close {
     position: absolute;
     top: 1rem;
-    right: 2rem;
+    inset-inline-end: 2rem;
     border-radius: 9999px;
     background-color: white;
 }

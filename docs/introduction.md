@@ -20,4 +20,4 @@ updated as they type, and can edit text by clicking it in the preview, all befor
 - **Relations** — relationship repeaters and relationship selects are applied to the previewed model
 - **Private** — a preview is only visible to the user who opened it, and is never indexed by search engines
 - **Devices** — show the preview on a desktop, tablet or phone, in portrait or landscape
-- **Small screens** — below 1024 pixels wide the preview opens in a new tab instead
+- **Small screens** — below 1024 pixels wide the preview opens in a new tab instead, without inline editing

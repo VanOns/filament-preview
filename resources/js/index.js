@@ -4,8 +4,8 @@ import { injectStyles } from './styles.js'
 export { hasPreviewMarker, readEntryMarkers, readPreviewMarkers, stripPreviewMarkers }
 
 /**
- * @typedef {{ path: string, type: 'text' | 'multiline' | 'rich' | 'image', attachment?: number | string, link?: boolean, document?: boolean, toolbar?: string[], block?: string, blockLabel?: string }} PreviewField
- * @typedef {Record<string, PreviewField>} PreviewFields Text fields by marker id, images by file path.
+ * @typedef {import('./index.d.ts').PreviewField} PreviewField
+ * @typedef {import('./index.d.ts').PreviewFields} PreviewFields
  */
 
 // Text in these can carry markers (e.g. JSON-LD built from content) but can't be clicked.
@@ -41,8 +41,6 @@ const FORMAT_COMMANDS = {
     orderedList: ['insertOrderedList'],
     horizontalRule: ['insertHorizontalRule'],
     clearFormatting: ['removeFormat'],
-    undo: ['undo'],
-    redo: ['redo'],
 }
 
 // The browser formats with these; the rich editor and the server use the others, which the
@@ -108,10 +106,16 @@ const pointAt = (root, position) => {
 }
 
 // Commands that do something once rather than switch a format on or off.
-const FORMAT_ACTIONS = ['insertHorizontalRule', 'removeFormat', 'undo', 'redo']
+const FORMAT_ACTIONS = ['insertHorizontalRule', 'removeFormat']
 
 // Elements rich text formats its text with, which belong to the text being edited.
 const TEXT_FORMATTING = 'a, b, strong, i, em, u, s, del, sub, sup, code, mark, small'
+
+// Blocks of a rich-text document. A document of one block is edited in that block itself.
+const DOCUMENT_BLOCKS = 'h1, h2, h3, h4, h5, h6, blockquote, pre, ul, ol'
+
+// URLs that would run script when the link is followed.
+const SCRIPT_URL = /^\s*(javascript|data|vbscript):/i
 
 // Attributes that can hold a marked value but can't be clicked.
 const TEXT_ATTRIBUTES = ['alt', 'title', 'aria-label', 'placeholder']
@@ -191,17 +195,13 @@ const readText = (node) =>
         .join('')
 
 /**
- * @param {HTMLElement} element
- * @param {PreviewField} field
- * @returns {string}
- */
-/**
  * The HTML of edited rich text, without the attributes the preview added.
  *
  * @param {HTMLElement} element
+ * @param {boolean} isBlock Whether the element is itself the one block of the document.
  * @returns {string}
  */
-const readHtml = (element) => {
+const readHtml = (element, isBlock) => {
     const clone = element.cloneNode(true)
 
     clone.querySelectorAll('*').forEach((child) => {
@@ -210,15 +210,31 @@ const readHtml = (element) => {
         }
     })
 
-    return clone.innerHTML
+    const tag = element.tagName.toLowerCase()
+
+    return isBlock ? `<${tag}>${clone.innerHTML}</${tag}>` : clone.innerHTML
 }
 
+/**
+ * @param {HTMLElement} element
+ * @param {PreviewField} field
+ * @returns {string}
+ */
 const readValue = (element, field) => {
-    if (field.type === 'rich') return readHtml(element)
+    if (field.type === 'rich') return readHtml(element, Boolean(field.document) && element.matches(DOCUMENT_BLOCKS))
 
     const text = readText(element).replace(/\n$/, '')
 
     return field.type === 'multiline' ? text : text.replace(/\s*\n\s*/g, ' ')
+}
+
+/** The smallest element that contains all the given ones. */
+const commonAncestor = (elements) => {
+    let ancestor = elements[0] ?? null
+
+    while (ancestor && !elements.every((element) => ancestor.contains(element))) ancestor = ancestor.parentElement
+
+    return ancestor
 }
 
 const rectContains = (rect, x, y) => x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom
@@ -324,20 +340,22 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
     // One editor per page: the one the package adds to the preview makes way for the front-end's own.
     window.filamentPreviewInlineEditor?.destroy()
 
-    // One element can show several fields (e.g. street, postcode and city), so
-    // the field is tracked per text node; the element only marks it as clickable.
-    const fieldIdsByTextNode = new WeakMap()
+    // One element can show several fields (e.g. street, postcode and city), so the field is
+    // tracked per text node. Shared with an editor that takes over, as the markers are gone then.
+    const fieldIdsByTextNode = (window.filamentPreviewFieldIds ??= new WeakMap())
+
+    // Opened on its own, such as in a tab on a small screen, there is no editor to send edits to.
+    const isInEditor = window.parent !== window
 
     const canOpenOtherPages = !isInOverlay()
 
-    /** @type {{ element: HTMLElement, textNode: Text | null, original: string, field: PreviewField, hasChanged: boolean } | null} */
+    /** @type {{ element: HTMLElement, textNode: Text | null, original: string, field: PreviewField, hasChanged: boolean, handleBlur: () => void, history?: object, isHeld?: boolean } | null} */
     let activeEdit = null
 
     /** @type {string | null} State path of the field that has focus in the form. */
     let highlightedPath = null
 
-    // Outlines the text of the field that has focus in the form, and removes the outline
-    // from everything else. Returns the outlined elements.
+    // Outlines the texts of the field that has focus in the form only, and returns them.
     const applyHighlight = () => {
         const fields = getFields() ?? {}
         const ids = Object.keys(fields).filter((id) => fields[id].path === highlightedPath)
@@ -358,13 +376,13 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
         return elements
     }
 
-    const highlight = (path) => {
+    const highlight = (path, shouldScroll = true) => {
         highlightedPath = path
 
         // The first copy that is shown, such as not the one for small screens, scrolled into view
         // unless all of it is in view already.
         const first = applyHighlight().find((element) => element.getClientRects().length > 0)
-        const rect = first?.getBoundingClientRect()
+        const rect = shouldScroll ? first?.getBoundingClientRect() : null
 
         if (rect && (rect.top < 0 || rect.bottom > window.innerHeight)) {
             first.scrollIntoView({ block: 'center', behavior: 'smooth' })
@@ -423,9 +441,8 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
             ].join(' ')
         })
 
-        // A card can show several records, such as an article and its categories. The card
-        // opens the record whose title is its heading, or else the first title that isn't a
-        // badge (inline, or placed on top of the card); other titles open only their own record.
+        // A card showing several records opens the one titled in its heading, or else the first
+        // title that isn't a badge (inline, or placed on top). Other titles open their own record.
         const rank = ({ element }) => {
             if (element.closest('h1, h2, h3, h4, h5, h6')) return 0
 
@@ -456,9 +473,8 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
         if (highlightedPath) applyHighlight()
     }
 
-    // The blocks of the page, such as the items of a content builder: for each, the element
-    // around its texts that holds no text of another block or of the page itself. Images don't
-    // count: they are found by their file, which several blocks can show.
+    // Per block, such as a content builder item: the largest element around its texts that holds
+    // no other text. Images don't count, as several blocks can show the same file.
     const markBlocks = () => {
         const fields = getFields() ?? {}
         const blockOfElement = new Map()
@@ -486,9 +502,7 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
         const regions = new Map()
 
         blocks.forEach(({ label, elements }, block) => {
-            let region = elements[0]
-
-            while (region && !elements.every((element) => region.contains(element))) region = region.parentElement
+            let region = commonAncestor(elements)
 
             while (
                 region?.parentElement &&
@@ -581,7 +595,9 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
         hoverOutline.style.width = `${width}px`
         hoverOutline.style.height = `${height}px`
         hoverOutline.style.borderRadius = radiusOf(hoveredElement)
-        document.body.append(hoverOutline)
+
+        // Only when it isn't yet: adding it changes the page, which marks it all over again.
+        if (!hoverOutline.isConnected) document.body.append(hoverOutline)
     }
 
     const showHoverMarks = () => {
@@ -597,12 +613,16 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
 
         const { top, left } = block.getBoundingClientRect()
 
+        if (blockLabel.textContent !== block.dataset.previewBlockLabel) {
+            blockLabel.textContent = block.dataset.previewBlockLabel
+        }
+
         // Just above the block, so it covers none of it, unless the block starts at the top.
-        blockLabel.textContent = block.dataset.previewBlockLabel
         blockLabel.style.top = `${Math.max(top, 0)}px`
         blockLabel.style.left = `${Math.max(left, 0)}px`
         blockLabel.style.transform = top > 24 ? 'translateY(-100%)' : ''
-        document.body.append(blockLabel)
+
+        if (!blockLabel.isConnected) document.body.append(blockLabel)
     }
 
     const markImages = () => {
@@ -624,16 +644,10 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
         })
     }
 
-    // The element that holds all texts of a rich-text document: the smallest one around them,
-    // but not formatting of the text itself, such as bold. Null when it holds other text too,
-    // which editing would put in the field.
+    // The smallest element around all texts of a rich-text document, other than formatting such
+    // as bold. Null when it holds other text too, which editing would put in the field.
     const documentElementOf = (fieldId) => {
-        const elements = [...document.querySelectorAll(`[data-preview-fields~="${fieldId}"]`)]
-        let container = elements[0]
-
-        while (container && !elements.every((element) => container.contains(element))) {
-            container = container.parentElement
-        }
+        let container = commonAncestor([...document.querySelectorAll(`[data-preview-fields~="${fieldId}"]`)])
 
         while (container?.parentElement && container.matches(TEXT_FORMATTING)) {
             container = container.parentElement
@@ -650,9 +664,14 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
         return container
     }
 
-    // The changeable image or the record under a point, whichever is on top, such as the title
-    // of a card over its image. An image is also found below a link that covers it, and the
-    // innermost record when a card shows several.
+    // Whether an element shows no other fields than this one, which editing it would put in the field.
+    const showsOnly = (element, fieldId) =>
+        [element, ...element.querySelectorAll('[data-preview-fields]')].every(
+            (marked) => (marked.dataset.previewFields ?? fieldId) === fieldId,
+        )
+
+    // The changeable image or the innermost record under a point, whichever is on top, also
+    // below a link that covers it.
     const targetAt = (x, y, withEntries) => {
         for (const element of document.elementsFromPoint(x, y)) {
             if (element.matches('img[data-preview-image]')) return { image: element }
@@ -702,8 +721,8 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
     const finishEditing = (shouldKeep) => {
         if (!activeEdit) return
 
-        const { element, textNode, original, field, hasChanged, handleBlur } = activeEdit
-        const value = shouldKeep ? readValue(element, field) : original
+        const { element, textNode, original, hasChanged, handleBlur } = activeEdit
+        const value = shouldKeep ? readValue(element, activeEdit.field) : original
         activeEdit = null
 
         element.removeEventListener('input', handleInput)
@@ -722,33 +741,34 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
             element.innerHTML = original
         }
 
-        if (hasChanged && !shouldKeep) {
-            postToEditor({ type: 'filament-preview:input', path: field.path, value })
-        }
-
-        postToEditor({ type: 'filament-preview:edit-end' })
+        // A cancelled edit gets its value back from the editor, which has it as it was stored.
+        postToEditor({ type: 'filament-preview:edit-end', isCancelled: hasChanged && !shouldKeep })
     }
+
+    const postValue = () =>
+        postToEditor({
+            type: 'filament-preview:input',
+            path: activeEdit.field.path,
+            value: readValue(activeEdit.element, activeEdit.field),
+        })
 
     const handleInput = (event) => {
         if (!activeEdit) return
 
         if (activeEdit.field.type === 'rich') {
             // Bold and the like, from the toolbar or a shortcut such as Cmd/Ctrl + B.
-            if (event?.inputType?.startsWith('format')) toSemanticTags(activeEdit.element)
+            if (event.inputType?.startsWith('format')) toSemanticTags(activeEdit.element)
 
-            recordHistory(['insertText', 'deleteContentBackward', 'deleteContentForward'].includes(event?.inputType))
+            recordHistory(['insertText', 'deleteContentBackward', 'deleteContentForward'].includes(event.inputType))
         }
 
         activeEdit.hasChanged = true
-        postToEditor({
-            type: 'filament-preview:input',
-            path: activeEdit.field.path,
-            value: readValue(activeEdit.element, activeEdit.field),
-        })
+        postValue()
     }
 
     const handleKeydown = (event) => {
-        if (!activeEdit) return
+        // Enter also confirms a character typed with an input method, such as for Japanese.
+        if (!activeEdit || event.isComposing) return
 
         if (event.key === 'Escape') {
             event.preventDefault()
@@ -812,11 +832,7 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
         }
 
         activeEdit.hasChanged = true
-        postToEditor({
-            type: 'filament-preview:input',
-            path: activeEdit.field.path,
-            value: readValue(element, activeEdit.field),
-        })
+        postValue()
         postFormatState()
     }
 
@@ -875,7 +891,11 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
             element.addEventListener('beforeinput', handleBeforeInput)
         }
 
-        postToEditor({ type: 'filament-preview:edit-start', toolbar: isRich ? (field.toolbar ?? []) : null })
+        postToEditor({
+            type: 'filament-preview:edit-start',
+            path: field.path,
+            toolbar: isRich ? (field.toolbar ?? []) : null,
+        })
         postToEditor({ type: 'filament-preview:reveal-field', path: field.path })
         postFormatState()
     }
@@ -892,8 +912,7 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
 
     const blockTag = () => String(document.queryCommandValue('formatBlock')).toLowerCase()
 
-    // Tells the toolbar in the editor which buttons are active, the link at the caret and where
-    // the text is, so the toolbar can sit next to it.
+    // Tells the toolbar in the editor the active buttons, the link at the caret and where the text is.
     const postFormatState = () => {
         if (activeEdit?.field.type !== 'rich') return
 
@@ -963,6 +982,8 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
                 window.getSelection().removeAllRanges()
                 window.getSelection().addRange(range)
             }
+
+            if (SCRIPT_URL.test(url ?? '')) return
 
             document.execCommand(url ? 'createLink' : 'unlink', false, url || undefined)
         } else if (FORMAT_COMMANDS[name]) {
@@ -1055,7 +1076,7 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
         }
 
         if (field.type === 'rich') {
-            const container = field.document ? documentElementOf(fieldId) : element
+            const container = field.document ? documentElementOf(fieldId) : showsOnly(element, fieldId) && element
 
             if (container) {
                 startEditing(container, field, hit, event)
@@ -1078,8 +1099,6 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
         }
     }
 
-    // Shortcuts of the editor, which doesn't get the keys pressed in the preview.
-
     // Escape closes the overlay of a linked record, unless the page or inline editing used it.
     const handleEscape = (event) => {
         if (event.key === 'Escape' && !activeEdit && !event.defaultPrevented) {
@@ -1089,7 +1108,7 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
 
     // Mod+S saves the record. Caught before the page sees it, as widgets such as maps stop keys.
     const handleSave = (event) => {
-        if (event.key.toLowerCase() !== 's' || !hasModifierKey(event)) return
+        if (event.key?.toLowerCase() !== 's' || !hasModifierKey(event)) return
 
         // Instead of the browser's own Save Page.
         event.preventDefault()
@@ -1102,10 +1121,10 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
     const handleMessage = (event) => {
         if (event.origin !== window.location.origin || event.source !== window.parent) return
 
-        if (event.data === 'filament-preview:refresh') {
+        if (event.data?.type === 'filament-preview:refresh') {
             reload()
         } else if (event.data?.type === 'filament-preview:highlight') {
-            highlight(event.data.path)
+            highlight(event.data.path, event.data.scroll !== false)
         } else if (event.data?.type === 'filament-preview:format') {
             applyFormat(event.data.name, event.data.url)
         } else if (event.data?.type === 'filament-preview:hold') {
@@ -1115,7 +1134,18 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
         }
     }
 
-    const removeStyles = injectStyles()
+    let scrollFrame = 0
+
+    // Also a scrolling element in the page, which moves what is outlined and the text being edited.
+    const handleScroll = () => {
+        cancelAnimationFrame(scrollFrame)
+        scrollFrame = requestAnimationFrame(() => {
+            showHoverMarks()
+            postFormatState()
+        })
+    }
+
+    const removeStyles = isInEditor ? injectStyles() : () => {}
 
     // Content can render after load (lazy components), so watch the DOM.
     markEditableText()
@@ -1128,21 +1158,22 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
         attributeFilter: ['src', 'srcset'],
     })
 
-    document.addEventListener('click', handleClick, true)
-    document.addEventListener('pointermove', handlePointerMove)
-    document.documentElement.addEventListener('pointerleave', handlePointerLeave)
-
-    document.addEventListener('keydown', handleEscape)
-    document.addEventListener('keydown', handleSave, true)
-    window.addEventListener('message', handleMessage)
-    document.addEventListener('selectionchange', scheduleFormatState)
-    window.addEventListener('scroll', scheduleFormatState, { passive: true })
-    window.addEventListener('scroll', showHoverMarks, { passive: true })
+    if (isInEditor) {
+        document.addEventListener('click', handleClick, true)
+        document.addEventListener('pointermove', handlePointerMove)
+        document.documentElement.addEventListener('pointerleave', handlePointerLeave)
+        document.addEventListener('keydown', handleEscape)
+        document.addEventListener('keydown', handleSave, true)
+        document.addEventListener('selectionchange', scheduleFormatState)
+        document.addEventListener('scroll', handleScroll, { capture: true, passive: true })
+        window.addEventListener('message', handleMessage)
+    }
 
     const editor = {
         destroy() {
             if (window.filamentPreviewInlineEditor === editor) window.filamentPreviewInlineEditor = null
 
+            finishEditing(true)
             removeStyles()
             observer.disconnect()
             document.removeEventListener('click', handleClick, true)
@@ -1151,10 +1182,10 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
             handlePointerLeave()
             document.removeEventListener('keydown', handleEscape)
             document.removeEventListener('keydown', handleSave, true)
-            window.removeEventListener('message', handleMessage)
             document.removeEventListener('selectionchange', scheduleFormatState)
-            window.removeEventListener('scroll', scheduleFormatState)
-            window.removeEventListener('scroll', showHoverMarks)
+            document.removeEventListener('scroll', handleScroll, { capture: true })
+            window.removeEventListener('message', handleMessage)
+            cancelAnimationFrame(scrollFrame)
             blockLabel.remove()
             hoverOutline.remove()
         },
@@ -1162,8 +1193,8 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
 
     window.filamentPreviewInlineEditor = editor
 
-    // Tells the editor once the page has rendered: it has text and has stopped changing, also
-    // after a client-side app rendered it. A refresh then shows it in place of the previous page.
+    // Tells the editor once the page has rendered (it has text and stopped changing), so a refresh
+    // can take the place of the previous page.
     const startedAt = Date.now()
     let changedAt = startedAt
     const renderWatcher = new MutationObserver(() => (changedAt = Date.now()))

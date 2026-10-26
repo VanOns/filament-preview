@@ -4,7 +4,7 @@ export interface PreviewField {
     path: string
     type: 'text' | 'multiline' | 'rich' | 'image'
     /** For images: the attachment the image shows. */
-    attachment?: number | string
+    attachment?: number | string | null
     /** Whether the text is the label of a button or link, edited together with its URL. */
     link?: boolean
     /** For rich text: whether it is a document, such as a rich editor storing JSON, with a marker in each text. */
@@ -27,12 +27,15 @@ export interface InlineEditorOptions {
      */
     getFields?: () => PreviewFields
 
-    /** Re-renders the preview after the form changed. Defaults to a full page reload. */
+    /**
+     * Re-renders the preview after the form changed, such as Inertia's router.reload(). By
+     * default the page is loaded again next to this one, which takes its place once rendered.
+     */
     reload?: () => void
 }
 
 export interface InlineEditor {
-    /** Stops inline editing and removes its styles. */
+    /** Ends the current edit, stops inline editing and removes its styles. */
     destroy: () => void
 }
 

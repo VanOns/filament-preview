@@ -10,7 +10,11 @@
     x-data="{
         isOpen: false,
         isEditingInline: false,
+        // The value of the field edited in the preview as it was, put back when the edit is cancelled.
+        editOriginal: null,
         activeFieldPath: null,
+        // The field that has focus in the form, outlined in the preview.
+        highlightedPath: null,
         removeMorphHooks: [],
         refreshTimeout: null,
         removeMessageListener: null,
@@ -96,11 +100,14 @@
                 }
 
                 if (event.data?.type === 'filament-preview:ready') {
-                    if (this.isLoadingFrame && event.source === this.loadingFrame().contentWindow) {
+                    const isLoaded = this.isLoadingFrame && event.source === this.loadingFrame().contentWindow;
+
+                    if (isLoaded || event.source === this.frame().contentWindow) {
                         this.softReload = Boolean(event.data.softReload);
+                    }
+
+                    if (isLoaded) {
                         this.swapFrames();
-                    } else if (event.source === this.frame().contentWindow) {
-                        this.softReload = Boolean(event.data.softReload);
                     }
 
                     return;
@@ -110,7 +117,7 @@
                     return;
                 }
 
-                const { type, path, value, id, attachment, toolbar, active, link, rect } = event.data ?? {};
+                const { type, path, value, id, attachment, toolbar, active, link, rect, isCancelled } = event.data ?? {};
 
                 // The preview may only write form state.
                 if (path !== undefined && (typeof path !== 'string' || ! path.startsWith('data.'))) {
@@ -121,6 +128,8 @@
                     // Reloading would replace the text while it is being typed.
                     this.isEditingInline = true;
                     clearTimeout(this.refreshTimeout);
+                    this.stopLoading();
+                    this.editOriginal = { path, value: JSON.parse(JSON.stringify(this.$wire.$get(path) ?? null)) };
                     this.formatButtons = toolbar?.length ? toolbar : null;
                     this.isLinkOpen = false;
                 } else if (type === 'filament-preview:format-state') {
@@ -132,6 +141,11 @@
                 } else if (type === 'filament-preview:input') {
                     this.$wire.$set(path, value, false);
                 } else if (type === 'filament-preview:edit-end') {
+                    if (isCancelled && this.editOriginal) {
+                        this.$wire.$set(this.editOriginal.path, this.editOriginal.value, false);
+                    }
+
+                    this.editOriginal = null;
                     this.formatButtons = null;
                     this.isLinkOpen = false;
                     this.isEditingInline = false;
@@ -184,13 +198,17 @@
         },
 
         destroy() {
+            clearTimeout(this.refreshTimeout);
+            clearTimeout(this.swapTimeout);
             this.removeMessageListener?.();
             this.removeMorphHooks.forEach((removeHook) => removeHook());
             document.documentElement.classList.remove('filament-preview-open');
         },
 
         rememberSize() {
-            localStorage.setItem('filament-preview-size', JSON.stringify({ width: this.width, height: this.height }));
+            try {
+                localStorage.setItem('filament-preview-size', JSON.stringify({ width: this.width, height: this.height }));
+            } catch {}
         },
 
         setDevice(device) {
@@ -296,7 +314,12 @@
                 this.postToFrame({ type: 'filament-preview:hold' });
                 this.linkUrl = this.linkHref ?? '';
                 this.isLinkOpen = true;
-                this.$nextTick(() => this.$refs.linkInput?.focus());
+
+                this.$nextTick(() => {
+                    // Placed again, as the link form is wider than the buttons.
+                    this.formatRect &&= { ...this.formatRect };
+                    this.$refs.linkInput?.focus();
+                });
 
                 return;
             }
@@ -363,8 +386,13 @@
             return this.$refs[`frame${this.activeFrame === 'A' ? 'B' : 'A'}`];
         },
 
-        // Shows the preview at a URL, by loading it in the other frame.
+        // Shows the preview at a URL, by loading it in the other frame. Not while the shown one
+        // is edited: the edit refreshes it when it ends.
         show(url) {
+            if (this.isEditingInline) {
+                return;
+            }
+
             const frame = this.frame();
 
             if (! frame.getAttribute('src')) {
@@ -382,7 +410,7 @@
             // A front-end that reloads itself keeps doing so, unless it followed a link to
             // another page, which that doesn't bring back.
             if (this.softReload && path === new URL(url).pathname) {
-                frame.contentWindow.postMessage('filament-preview:refresh', window.location.origin);
+                this.postToFrame({ type: 'filament-preview:refresh' });
 
                 return;
             }
@@ -412,7 +440,8 @@
             const loaded = this.loadingFrame();
 
             try {
-                loaded.contentWindow.scrollTo(shown.contentWindow.scrollX, shown.contentWindow.scrollY);
+                // Instant, also on a page that scrolls smoothly.
+                loaded.contentWindow.scrollTo({ left: shown.contentWindow.scrollX, top: shown.contentWindow.scrollY, behavior: 'instant' });
             } catch {}
 
             this.isLoadingFrame = false;
@@ -420,8 +449,21 @@
 
             // Stops the page that is no longer shown, such as a video in it.
             shown.setAttribute('src', 'about:blank');
+
+            if (this.highlightedPath) {
+                this.postToFrame({ type: 'filament-preview:highlight', path: this.highlightedPath, scroll: false });
+            }
         },
 
+        // Drops the page loading in the other frame.
+        stopLoading() {
+            clearTimeout(this.swapTimeout);
+
+            if (this.isLoadingFrame) {
+                this.isLoadingFrame = false;
+                this.loadingFrame().setAttribute('src', 'about:blank');
+            }
+        },
 
         async toggle() {
             // There is no room for a split view on small screens. In an overlay, keep the
@@ -539,8 +581,10 @@
         },
 
         highlightInPreview(path) {
+            this.highlightedPath = path;
+
             if (this.isOpen) {
-                this.frame().contentWindow?.postMessage({ type: 'filament-preview:highlight', path }, window.location.origin);
+                this.postToFrame({ type: 'filament-preview:highlight', path });
             }
         },
 
@@ -888,7 +932,7 @@
         <div class="filament-preview-entry-dialog">
             <iframe
                 x-ref="entryFrame"
-                x-bind:src="entryUrl"
+                x-bind:src="entryUrl ?? 'about:blank'"
                 x-on:load="handleEntryFrameLoad()"
                 title="{{ __('filament-preview::preview.entry_frame_title') }}"
                 class="filament-preview-entry-frame"
