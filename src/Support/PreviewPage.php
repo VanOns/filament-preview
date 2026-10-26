@@ -156,7 +156,7 @@ class PreviewPage
 
     /**
      * A page can decide per field by defining `isInlineEditable(Field $field): bool`,
-     * see {@see \VanOns\FilamentPreview\Concerns\InteractsWithPreview}.
+     * see {@see \VanOns\FilamentPreview\Traits\InteractsWithPreview}.
      */
     protected static function isInlineEditable(object $page, Field $field): bool
     {

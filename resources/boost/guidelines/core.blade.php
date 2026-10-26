@@ -13,7 +13,7 @@ php artisan filament:assets
 
 @verbatim
 <code-snippet name="Previewable model and renderer" lang="php">
-use VanOns\FilamentPreview\Concerns\IsPreviewable;
+use VanOns\FilamentPreview\Traits\IsPreviewable;
 use VanOns\FilamentPreview\Contracts\Previewable;
 
 class Page extends Model implements Previewable
@@ -43,10 +43,10 @@ $panel->plugin(FilamentPreviewPlugin::make());
 | `VanOns\FilamentPreview\Contracts\Previewable` | Model interface. `fillForPreview(array $state)` applies unsaved form state without saving; `previewRenderer()` returns the renderer class. |
 | `VanOns\FilamentPreview\Contracts\RendersPreview` | Renderer interface. `renderPreview(Model $record): Response\|Responsable`. Usually the front-end controller. |
 | `VanOns\FilamentPreview\FilamentPreviewPlugin` | Panel plugin. Adds the preview to the create and edit pages of previewable models; pages need no changes. |
-| `VanOns\FilamentPreview\Concerns\IsPreviewable` | Model trait. Default `fillForPreview()` that fills the model's own columns. |
-| `VanOns\FilamentPreview\Concerns\InteractsWithPreview` | Optional page trait. Override `public function isInlineEditable(Field $field): bool` to pick inline-editable fields. |
+| `VanOns\FilamentPreview\Traits\IsPreviewable` | Model trait. Default `fillForPreview()` that fills the model's own columns. |
+| `VanOns\FilamentPreview\Traits\InteractsWithPreview` | Optional page trait. Override `public function isInlineEditable(Field $field): bool` to pick inline-editable fields. |
 | `VanOns\FilamentPreview\Actions\PreviewAction` | Optional header action that opens and closes the split view; the plugin leaves out its own button on pages that have it. |
-| `VanOns\FilamentPreview\Concerns\FillsRelationsForPreview` | Model trait. `fillHasManyForPreview($relation, $items, $withTemporaryKeys = false)`, `fillBelongsToManyForPreview($relation, $keys)`. |
+| `VanOns\FilamentPreview\Traits\FillsRelationsForPreview` | Model trait. `fillHasManyForPreview($relation, $items, $withTemporaryKeys = false)`, `fillBelongsToManyForPreview($relation, $keys)`. |
 | `VanOns\FilamentPreview\Facades\FilamentPreview` | `isActive()` and `fields()` for the current request; share them with the front-end. |
 | `VanOns\FilamentPreview\Support\PreviewMarker` | `strip($value)` removes inline-editing markers from a value used as something other than text. |
 | `resources/js/index.js` | `createInlineEditor({ getFields, reload })` and `stripPreviewMarkers()`, for front-ends that start the editor themselves. |
@@ -70,7 +70,7 @@ $panel->plugin(FilamentPreviewPlugin::make());
 | `entries.enabled` | `true` | Other records in the preview open in their editor when clicked. Env: `FILAMENT_PREVIEW_ENTRIES`. |
 | `entries.title_attributes` | `['title', 'name']` | Fallback when the resource has no record title attribute. |
 
-Publish tags: `vanons-filament-preview-config`, `vanons-filament-preview-views`, `vanons-filament-preview-translations`.
+Publish tags: `filament-preview-config`, `filament-preview-views`, `filament-preview-lang`.
 
 ### Conventions
 

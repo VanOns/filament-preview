@@ -37,7 +37,7 @@ To decide per page, use the `InteractsWithPreview` trait on the page and overrid
 
 ```php
 use Filament\Forms\Components\Field;
-use VanOns\FilamentPreview\Concerns\InteractsWithPreview;
+use VanOns\FilamentPreview\Traits\InteractsWithPreview;
 use VanOns\FilamentPreview\Support\PreviewState;
 
 class EditProduct extends EditRecord

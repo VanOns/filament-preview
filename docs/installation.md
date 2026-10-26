@@ -25,7 +25,7 @@ Inline editing works without changes to your front-end, see [Front-end](usage/fr
 If needed, you can also publish the configuration file, the views and the translations:
 
 ```bash
-php artisan vendor:publish --tag=vanons-filament-preview-config
-php artisan vendor:publish --tag=vanons-filament-preview-views
-php artisan vendor:publish --tag=vanons-filament-preview-translations
+php artisan vendor:publish --tag=filament-preview-config
+php artisan vendor:publish --tag=filament-preview-views
+php artisan vendor:publish --tag=filament-preview-lang
 ```

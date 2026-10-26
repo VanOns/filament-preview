@@ -5,7 +5,7 @@ namespace VanOns\FilamentPreview\Contracts;
 /**
  * A model whose unsaved changes can be previewed on the front-end. The panel
  * plugin adds the preview to the create and edit pages of its resource; see
- * {@see \VanOns\FilamentPreview\Concerns\IsPreviewable} for a default
+ * {@see \VanOns\FilamentPreview\Traits\IsPreviewable} for a default
  * {@see fillForPreview()}.
  */
 interface Previewable

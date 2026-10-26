@@ -1,6 +1,6 @@
 <?php
 
-namespace VanOns\FilamentPreview\Concerns;
+namespace VanOns\FilamentPreview\Traits;
 
 use Filament\Forms\Components\Field;
 use VanOns\FilamentPreview\Support\PreviewState;

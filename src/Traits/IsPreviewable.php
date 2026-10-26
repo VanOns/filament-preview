@@ -1,6 +1,6 @@
 <?php
 
-namespace VanOns\FilamentPreview\Concerns;
+namespace VanOns\FilamentPreview\Traits;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;

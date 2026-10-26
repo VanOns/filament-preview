@@ -2,9 +2,7 @@
 
 use Illuminate\Support\Facades\DB;
 use Livewire\Features\SupportTesting\Testable;
-
-use function Pest\Livewire\livewire;
-
+use Livewire\Livewire;
 use Tests\Fixtures\Models\Post;
 use Tests\Fixtures\Resources\PostResource;
 use Tests\Fixtures\Resources\PostResource\Pages\CreatePost;
@@ -27,7 +25,7 @@ function previewUrl(Testable $component): string
 }
 
 it('renders unsaved changes without saving them', function () {
-    $component = livewire(EditPost::class, ['record' => $this->post->getKey()])
+    $component = Livewire::test(EditPost::class, ['record' => $this->post->getKey()])
         ->set('data.title', 'Unsaved title');
 
     $this->get(previewUrl($component))
@@ -45,7 +43,7 @@ it('renders unsaved changes without saving them', function () {
 });
 
 it('marks inline-editable values and lists their fields', function () {
-    $component = livewire(EditPost::class, ['record' => $this->post->getKey()]);
+    $component = Livewire::test(EditPost::class, ['record' => $this->post->getKey()]);
 
     $response = $this->get(previewUrl($component))->json();
 
@@ -58,7 +56,7 @@ it('marks inline-editable values and lists their fields', function () {
 });
 
 it('keeps markers out of the form state', function () {
-    $component = livewire(EditPost::class, ['record' => $this->post->getKey()]);
+    $component = Livewire::test(EditPost::class, ['record' => $this->post->getKey()]);
 
     $component->call(PreviewPage::STORE_METHOD, PREVIEW_TOKEN);
 
@@ -68,7 +66,7 @@ it('keeps markers out of the form state', function () {
 it('does not mark values when inline editing is disabled', function () {
     config()->set('filament-preview.inline_editing.enabled', false);
 
-    $component = livewire(EditPost::class, ['record' => $this->post->getKey()]);
+    $component = Livewire::test(EditPost::class, ['record' => $this->post->getKey()]);
 
     $response = $this->get(previewUrl($component))->json();
 
@@ -77,7 +75,7 @@ it('does not mark values when inline editing is disabled', function () {
 });
 
 it('previews items added to a relationship repeater', function () {
-    $component = livewire(EditPost::class, ['record' => $this->post->getKey()])
+    $component = Livewire::test(EditPost::class, ['record' => $this->post->getKey()])
         ->set('data.sections.new-item', ['heading' => 'Unsaved section']);
 
     config()->set('filament-preview.inline_editing.enabled', false);
@@ -91,7 +89,7 @@ it('previews items added to a relationship repeater', function () {
 it('previews a record that has not been created yet', function () {
     config()->set('filament-preview.inline_editing.enabled', false);
 
-    $component = livewire(CreatePost::class)->set('data.title', 'Brand new');
+    $component = Livewire::test(CreatePost::class)->set('data.title', 'Brand new');
 
     $this->get(previewUrl($component))
         ->assertOk()
@@ -99,7 +97,7 @@ it('previews a record that has not been created yet', function () {
 });
 
 it('hides previews from guests', function () {
-    $url = previewUrl(livewire(EditPost::class, ['record' => $this->post->getKey()]));
+    $url = previewUrl(Livewire::test(EditPost::class, ['record' => $this->post->getKey()]));
 
     auth()->logout();
 
@@ -111,12 +109,12 @@ it('returns not found for an unknown token', function () {
 });
 
 it('keys the preview panel, so Livewire keeps it when the markup around it changes', function () {
-    livewire(EditPost::class, ['record' => $this->post->getKey()])
+    Livewire::test(EditPost::class, ['record' => $this->post->getKey()])
         ->assertSeeHtml('wire:key="filament-preview-panel"');
 });
 
 it('adds the preview panel and button to previewable pages', function () {
-    livewire(EditPost::class, ['record' => $this->post->getKey()])
+    Livewire::test(EditPost::class, ['record' => $this->post->getKey()])
         ->assertSee('toggle-filament-preview', escape: false)
         ->assertSee('filament-preview-panel', escape: false)
         ->assertSee("type === 'filament-preview:reveal-field'", escape: false)
@@ -126,7 +124,7 @@ it('adds the preview panel and button to previewable pages', function () {
 
 it('marks other records shown in the preview so they open in their own editor', function () {
     $other = Post::query()->create(['title' => 'Other post']);
-    $component = livewire(EditPost::class, ['record' => $this->post->getKey()]);
+    $component = Livewire::test(EditPost::class, ['record' => $this->post->getKey()]);
 
     $response = $this->get(previewUrl($component))->json();
 
@@ -143,7 +141,7 @@ it('marks other records shown in the preview so they open in their own editor', 
 it('does not mark records loaded without their key', function () {
     Post::query()->create(['title' => 'Other post']);
 
-    $component = livewire(EditPost::class, ['record' => $this->post->getKey()]);
+    $component = Livewire::test(EditPost::class, ['record' => $this->post->getKey()]);
     $this->get(previewUrl($component));
 
     // The preview has rendered, so its records are marked from here on.
@@ -151,7 +149,7 @@ it('does not mark records loaded without their key', function () {
 });
 
 it('does not mark the previewed record as another record', function () {
-    $component = livewire(EditPost::class, ['record' => $this->post->getKey()]);
+    $component = Livewire::test(EditPost::class, ['record' => $this->post->getKey()]);
 
     expect($this->get(previewUrl($component))->json('reloaded'))->toBe('Saved title');
 });
@@ -160,7 +158,7 @@ it('does not mark other records when entries are disabled', function () {
     config()->set('filament-preview.entries.enabled', false);
     Post::query()->create(['title' => 'Other post']);
 
-    $component = livewire(EditPost::class, ['record' => $this->post->getKey()]);
+    $component = Livewire::test(EditPost::class, ['record' => $this->post->getKey()]);
 
     $response = $this->get(previewUrl($component))->json();
 
@@ -177,14 +175,14 @@ it('limits panel pages shown in the overlay of a preview to their own record', f
 });
 
 it('closes the overlay with cancel when shown in another preview', function () {
-    livewire(EditPost::class, ['record' => $this->post->getKey()])
+    Livewire::test(EditPost::class, ['record' => $this->post->getKey()])
         ->assertSeeHtml('filament-preview:close-entry')
         ->assertSeeHtml('filament-preview:open-entry')
         ->assertSeeHtml('filament-preview:save');
 });
 
 it('lists no images for a form without image fields', function () {
-    $component = livewire(EditPost::class, ['record' => $this->post->getKey()]);
+    $component = Livewire::test(EditPost::class, ['record' => $this->post->getKey()]);
 
     $types = collect($this->get(previewUrl($component))->json('fields'))->pluck('type')->unique()->all();
 
@@ -192,7 +190,7 @@ it('lists no images for a form without image fields', function () {
 });
 
 it('keeps marker ids that have digits only', function () {
-    $component = livewire(EditPost::class, ['record' => $this->post->getKey()])
+    $component = Livewire::test(EditPost::class, ['record' => $this->post->getKey()])
         ->set('data.subtitle31', 'A subtitle');
 
     $fields = $this->get(previewUrl($component))->json('fields');

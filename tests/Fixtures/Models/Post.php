@@ -5,9 +5,9 @@ namespace Tests\Fixtures\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Tests\Fixtures\PostRenderer;
-use VanOns\FilamentPreview\Concerns\FillsRelationsForPreview;
-use VanOns\FilamentPreview\Concerns\IsPreviewable;
 use VanOns\FilamentPreview\Contracts\Previewable;
+use VanOns\FilamentPreview\Traits\FillsRelationsForPreview;
+use VanOns\FilamentPreview\Traits\IsPreviewable;
 
 /**
  * @property string $title

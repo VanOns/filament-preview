@@ -44,21 +44,21 @@ class FilamentPreviewServiceProvider extends ServiceProvider
                 paths: [
                     __DIR__ . '/../config/filament-preview.php' => config_path('filament-preview.php'),
                 ],
-                groups: 'vanons-filament-preview-config',
+                groups: 'filament-preview-config',
             );
 
             $this->publishes(
                 paths: [
                     __DIR__ . '/../resources/views' => resource_path('views/vendor/filament-preview'),
                 ],
-                groups: 'vanons-filament-preview-views',
+                groups: 'filament-preview-views',
             );
 
             $this->publishes(
                 paths: [
-                    __DIR__ . '/../lang' => lang_path('vendor/filament-preview'),
+                    __DIR__ . '/../lang' => $this->app->langPath('vendor/filament-preview'),
                 ],
-                groups: 'vanons-filament-preview-translations',
+                groups: 'filament-preview-lang',
             );
         }
     }

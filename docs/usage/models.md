@@ -5,7 +5,7 @@ two things: how to apply unsaved form state to the model, and which class render
 
 ```php
 use Illuminate\Database\Eloquent\Model;
-use VanOns\FilamentPreview\Concerns\IsPreviewable;
+use VanOns\FilamentPreview\Traits\IsPreviewable;
 use VanOns\FilamentPreview\Contracts\Previewable;
 
 class Page extends Model implements Previewable
@@ -48,8 +48,8 @@ public function fillForPreview(array $state): void
 The `FillsRelationsForPreview` trait has helpers that replace a loaded relation with unsaved models:
 
 ```php
-use VanOns\FilamentPreview\Concerns\FillsRelationsForPreview;
-use VanOns\FilamentPreview\Concerns\IsPreviewable;
+use VanOns\FilamentPreview\Traits\FillsRelationsForPreview;
+use VanOns\FilamentPreview\Traits\IsPreviewable;
 
 class Article extends Model implements Previewable
 {

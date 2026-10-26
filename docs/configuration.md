@@ -3,7 +3,7 @@
 Publish the configuration file to change any of the options below:
 
 ```bash
-php artisan vendor:publish --tag=vanons-filament-preview-config
+php artisan vendor:publish --tag=filament-preview-config
 ```
 
 ## Route
