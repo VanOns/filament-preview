@@ -40,6 +40,18 @@ return [
     'editor_width' => '36rem',
 
     /**
+     * The devices the preview can be shown on, as width and height in CSS
+     * pixels, so the front-end renders its layout for that size. A device
+     * that doesn't fit is scaled down. Desktop is at least this wide and
+     * fills the preview.
+     */
+    'devices' => [
+        'desktop' => [1440, 900],
+        'tablet' => [768, 1024],
+        'mobile' => [390, 844],
+    ],
+
+    /**
      * Sent as the X-Robots-Tag header on every preview response, so search
      * engines never index unpublished content.
      */

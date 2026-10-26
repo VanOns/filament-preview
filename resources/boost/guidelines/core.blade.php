@@ -63,6 +63,7 @@ $panel->plugin(FilamentPreviewPlugin::make());
 | `cache.store` / `cache.ttl` | `null` / `43200` | Where unsaved state is kept, in seconds. |
 | `cache.isolate` | `true` | Cache writes while a preview renders stay in memory, so unsaved content never reaches visitors. |
 | `editor_width` | `36rem` | Width of the editor column in the split view. |
+| `devices` | desktop `[1440, 900]`, tablet `[768, 1024]`, mobile `[390, 844]` | Preview sizes in CSS pixels; desktop is at least this wide and fills the preview. |
 | `robots` | `noindex, nofollow` | `X-Robots-Tag` on preview responses. |
 | `inline_editing.enabled` | `true` | Env: `FILAMENT_PREVIEW_INLINE_EDITING`. |
 | `inline_editing.inject_script` | `true` | Adds the inline editor to the preview's HTML. Turn off when the front-end starts it itself. Env: `FILAMENT_PREVIEW_INJECT_SCRIPT`. |

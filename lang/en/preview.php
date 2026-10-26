@@ -12,6 +12,9 @@ return [
         'desktop' => 'Desktop',
         'tablet' => 'Tablet',
         'mobile' => 'Mobile',
+        'responsive' => 'Responsive',
+        'width' => 'Width',
+        'height' => 'Height',
     ],
     'link' => [
         'heading' => 'Edit link',

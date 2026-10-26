@@ -44,6 +44,19 @@ from the cache works as usual. Set `cache.isolate` to `false` to turn this off.
 'editor_width' => '40rem',
 ```
 
+## Devices
+
+`devices` sets the width and height, in CSS pixels, of the devices the preview can be shown on. Desktop is at least
+as wide as its width and fills the preview:
+
+```php
+'devices' => [
+    'desktop' => [1440, 900],
+    'tablet' => [768, 1024],
+    'mobile' => [390, 844],
+],
+```
+
 ## Search engines
 
 Every preview response gets the `X-Robots-Tag` header from `robots`, `noindex, nofollow` by default.

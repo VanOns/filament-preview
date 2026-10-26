@@ -128,30 +128,127 @@ html.filament-preview-open form#form > .fi-sc:last-child {
     overflow: hidden;
 }
 
-.filament-preview-panel-frame {
-    width: 100%;
-    height: 100%;
-    border: 0;
+.filament-preview-device {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    translate: -50% -50%;
 }
 
-/* A tablet or phone: its own viewport, centred and scaled down when it doesn't fit. */
+.filament-preview-device-screen {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+}
+
+/* Rendered at the size of the device and scaled to fit, see viewport() in the panel. */
+.filament-preview-panel-frame {
+    display: block;
+    border: 0;
+    transform-origin: 0 0;
+    background-color: white;
+}
+
+/* A tablet, phone or responsive view: centred on a background, with room around it. */
 .filament-preview-stage:not([data-device='desktop']) {
     background-color: var(--gray-100);
 }
 
-.filament-preview-stage:not([data-device='desktop']) .filament-preview-panel-frame {
-    position: absolute;
-    top: 50%;
-    left: 50%;
+.filament-preview-stage:not([data-device='desktop']) .filament-preview-device-screen {
     border-radius: 1rem;
-    background-color: white;
     box-shadow:
         0 0 0 1px color-mix(in oklab, var(--gray-950) 10%, transparent),
         0 20px 25px -5px rgb(0 0 0 / 0.1),
         0 8px 10px -6px rgb(0 0 0 / 0.1);
-    transition:
-        width 0.2s,
-        height 0.2s;
+}
+
+/* The frame would take the pointer while an edge is dragged over it. */
+.filament-preview-resizing .filament-preview-panel-frame {
+    pointer-events: none;
+}
+
+.filament-preview-resizing {
+    user-select: none;
+}
+
+/* Grips on the right edge, the bottom edge and the corner of the responsive view. */
+.filament-preview-handle {
+    position: absolute;
+    z-index: 1;
+    border-radius: 9999px;
+    background-color: var(--gray-400);
+    touch-action: none;
+}
+
+.filament-preview-handle:hover,
+.filament-preview-resizing .filament-preview-handle {
+    background-color: var(--primary-500);
+}
+
+.filament-preview-handle-x {
+    top: 50%;
+    left: calc(100% + 0.375rem);
+    width: 0.375rem;
+    height: 3rem;
+    translate: 0 -50%;
+    cursor: ew-resize;
+}
+
+.filament-preview-handle-y {
+    top: calc(100% + 0.375rem);
+    left: 50%;
+    width: 3rem;
+    height: 0.375rem;
+    translate: -50% 0;
+    cursor: ns-resize;
+}
+
+.filament-preview-handle-xy {
+    top: calc(100% + 0.25rem);
+    left: calc(100% + 0.25rem);
+    width: 0.75rem;
+    height: 0.75rem;
+    cursor: nwse-resize;
+}
+
+.filament-preview-toolbar-size {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    margin-inline-start: 0.5rem;
+    color: var(--gray-500);
+}
+
+.filament-preview-toolbar-size .fi-input-wrp {
+    width: 5.5rem;
+}
+
+/* A narrow preview keeps everything on one line: close shows its icon only. */
+.filament-preview-panel {
+    container-type: inline-size;
+}
+
+@container (max-width: 40rem) {
+    .filament-preview-toolbar {
+        grid-template-columns: auto 1fr;
+    }
+
+    .filament-preview-toolbar-devices {
+        justify-self: center;
+    }
+
+    .filament-preview-toolbar-close-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    .filament-preview-toolbar-size .fi-input-wrp {
+        width: 4.5rem;
+    }
 }
 
 /* The editor of another record, opened by clicking it in the preview. */
@@ -214,4 +311,13 @@ html.dark.filament-preview-open form#form > .fi-sc:last-child,
 
 .dark .filament-preview-stage:not([data-device='desktop']) {
     background-color: var(--gray-950);
+}
+
+.dark .filament-preview-handle {
+    background-color: var(--gray-600);
+}
+
+.dark .filament-preview-handle:hover,
+.dark .filament-preview-resizing .filament-preview-handle {
+    background-color: var(--primary-400);
 }

@@ -14,6 +14,11 @@
         // The device the preview is shown on, remembered across pages.
         device: 'desktop',
         isLandscape: false,
+        // The size of the responsive view, typed or dragged.
+        width: null,
+        height: null,
+        isResizing: false,
+        devices: @js(config('filament-preview.devices')),
         stageWidth: 0,
         stageHeight: 0,
         // Names the stored preview. It is scoped to the user, so the browser can choose it.
@@ -21,11 +26,14 @@
 
         init() {
             try {
-                ({ device: this.device = 'desktop', isLandscape: this.isLandscape = false } = JSON.parse(localStorage.getItem('filament-preview-device')) ?? {});
+                ({ device: this.device = 'desktop', isLandscape: this.isLandscape = false, width: this.width = null, height: this.height = null } = JSON.parse(localStorage.getItem('filament-preview-device')) ?? {});
             } catch {}
 
-            this.$watch('device', () => this.rememberDevice());
-            this.$watch('isLandscape', () => this.rememberDevice());
+            if (this.device !== 'responsive' && ! this.devices[this.device]) {
+                this.device = 'desktop';
+            }
+
+            ['device', 'isLandscape', 'width', 'height'].forEach((property) => this.$watch(property, () => this.rememberDevice()));
 
             // A device that doesn't fit is scaled down, so track the room there is.
             new ResizeObserver(([entry]) => {
@@ -142,22 +150,103 @@
         },
 
         rememberDevice() {
-            localStorage.setItem('filament-preview-device', JSON.stringify({ device: this.device, isLandscape: this.isLandscape }));
+            localStorage.setItem('filament-preview-device', JSON.stringify({ device: this.device, isLandscape: this.isLandscape, width: this.width, height: this.height }));
         },
 
-        // The viewport of the device, in CSS pixels, so the front-end's breakpoints apply. Desktop
-        // uses all the room there is.
-        frameStyle() {
-            const size = { tablet: [768, 1024], mobile: [390, 844] }[this.device];
-
-            if (! size) {
-                return {};
+        setDevice(device) {
+            // The responsive view starts at the room there is.
+            if (device === 'responsive' && ! this.width) {
+                this.width = Math.round(this.stageWidth - 48);
+                this.height = Math.round(this.stageHeight - 48);
             }
 
-            const [width, height] = this.isLandscape ? [size[1], size[0]] : size;
-            const scale = Math.min(1, (this.stageWidth - 48) / width, (this.stageHeight - 48) / height);
+            this.device = device;
+        },
 
-            return { width: `${width}px`, height: `${height}px`, transform: `translate(-50%, -50%) scale(${Math.max(scale, 0.1)})` };
+        rotate() {
+            if (this.device === 'responsive') {
+                [this.width, this.height] = [this.height, this.width];
+            } else {
+                this.isLandscape = ! this.isLandscape;
+            }
+        },
+
+        // The size the front-end renders at, in CSS pixels so its breakpoints apply, and the scale
+        // it is shown at to fit the preview.
+        viewport() {
+            const [roomWidth, roomHeight] = [Math.max(this.stageWidth, 1), Math.max(this.stageHeight, 1)];
+
+            // Desktop is at least as wide as a desktop and fills the preview, so a small screen
+            // shows the desktop layout too, zoomed out.
+            if (this.device === 'desktop') {
+                const width = Math.max(this.devices.desktop[0], roomWidth);
+                const scale = Math.min(1, roomWidth / width);
+
+                return { width, height: roomHeight / scale, scale };
+            }
+
+            let [width, height] = this.device === 'responsive'
+                ? [this.clampSize(this.width ?? roomWidth - 48), this.clampSize(this.height ?? roomHeight - 48)]
+                : this.devices[this.device];
+
+            if (this.isLandscape && this.device !== 'responsive') {
+                [width, height] = [height, width];
+            }
+
+            const scale = Math.max(0.1, Math.min(1, (roomWidth - 48) / width, (roomHeight - 48) / height));
+
+            return { width, height, scale };
+        },
+
+        clampSize(size) {
+            return Math.round(Math.min(Math.max(Number(size) || 0, 240), 3840));
+        },
+
+        deviceStyle() {
+            const { width, height, scale } = this.viewport();
+
+            return { width: `${width * scale}px`, height: `${height * scale}px` };
+        },
+
+        frameStyle() {
+            const { width, height, scale } = this.viewport();
+
+            return { width: `${width}px`, height: `${height}px`, transform: `scale(${scale})` };
+        },
+
+        // Drags the edge of the responsive view. The view stays centred, so it grows on both
+        // sides: twice the distance dragged.
+        startResize(event, axis) {
+            const handle = event.currentTarget;
+            const start = { x: event.clientX, y: event.clientY, ...this.viewport() };
+
+            this.isResizing = true;
+
+            // Keeps the pointer events on the grip while it moves over the frame.
+            try {
+                handle.setPointerCapture(event.pointerId);
+            } catch {}
+
+            const move = (moveEvent) => {
+                if (axis !== 'y') {
+                    this.width = this.clampSize(start.width + 2 * (moveEvent.clientX - start.x) / start.scale);
+                }
+
+                if (axis !== 'x') {
+                    this.height = this.clampSize(start.height + 2 * (moveEvent.clientY - start.y) / start.scale);
+                }
+            };
+
+            const end = () => {
+                this.isResizing = false;
+                handle.removeEventListener('pointermove', move);
+                handle.removeEventListener('pointerup', end);
+                handle.removeEventListener('pointercancel', end);
+            };
+
+            handle.addEventListener('pointermove', move);
+            handle.addEventListener('pointerup', end);
+            handle.addEventListener('pointercancel', end);
         },
 
         // Stores the form state for the preview and returns its URL.
@@ -446,17 +535,17 @@
                 wire:target="filamentPreviewToolbar"
                 class="filament-preview-toolbar-close"
             >
-                {{ __('filament-preview::preview.actions.close') }}
+                <span class="filament-preview-toolbar-close-label">{{ __('filament-preview::preview.actions.close') }}</span>
             </x-filament::button>
 
             <div class="filament-preview-toolbar-devices" role="group" aria-label="{{ __('filament-preview::preview.devices.label') }}">
-                @foreach (['desktop' => 'heroicon-o-computer-desktop', 'tablet' => 'heroicon-o-device-tablet', 'mobile' => 'heroicon-o-device-phone-mobile'] as $device => $icon)
+                @foreach (['desktop' => 'heroicon-o-computer-desktop', 'tablet' => 'heroicon-o-device-tablet', 'mobile' => 'heroicon-o-device-phone-mobile', 'responsive' => 'heroicon-o-arrows-pointing-out'] as $device => $icon)
                     <x-filament::icon-button
                         :icon="$icon"
                         color="gray"
                         :label="__('filament-preview::preview.devices.' . $device)"
                         :tooltip="__('filament-preview::preview.devices.' . $device)"
-                        x-on:click="device = '{{ $device }}'"
+                        x-on:click="setDevice('{{ $device }}')"
                         wire:target="filamentPreviewToolbar"
                         x-bind:class="{ 'filament-preview-toolbar-active': device === '{{ $device }}' }"
                         x-bind:aria-pressed="device === '{{ $device }}'"
@@ -470,22 +559,65 @@
                     color="gray"
                     :label="__('filament-preview::preview.actions.rotate')"
                     :tooltip="__('filament-preview::preview.actions.rotate')"
-                    x-on:click="isLandscape = ! isLandscape"
+                    x-on:click="rotate()"
                     wire:target="filamentPreviewToolbar"
                     x-bind:disabled="device === 'desktop'"
-                    x-bind:aria-pressed="isLandscape"
-                    x-bind:class="{ 'filament-preview-toolbar-active': isLandscape && device !== 'desktop' }"
+                    x-bind:class="{ 'filament-preview-toolbar-active': isLandscape && ['tablet', 'mobile'].includes(device) }"
                 />
+
+                <div x-show="device === 'responsive'" x-cloak class="filament-preview-toolbar-size">
+                    <x-filament::input.wrapper>
+                        <x-filament::input
+                            type="number"
+                            inputmode="numeric"
+                            min="240"
+                            max="3840"
+                            x-model.number="width"
+                            :aria-label="__('filament-preview::preview.devices.width')"
+                        />
+                    </x-filament::input.wrapper>
+
+                    <span aria-hidden="true">×</span>
+
+                    <x-filament::input.wrapper>
+                        <x-filament::input
+                            type="number"
+                            inputmode="numeric"
+                            min="240"
+                            max="3840"
+                            x-model.number="height"
+                            :aria-label="__('filament-preview::preview.devices.height')"
+                        />
+                    </x-filament::input.wrapper>
+                </div>
             </div>
         </div>
 
-        <div x-ref="stage" class="filament-preview-stage" x-bind:data-device="device">
-            <iframe
-                x-ref="frame"
-                title="{{ __('filament-preview::preview.frame_title') }}"
-                class="filament-preview-panel-frame"
-                x-bind:style="frameStyle()"
-            ></iframe>
+        <div
+            x-ref="stage"
+            class="filament-preview-stage"
+            x-bind:data-device="device"
+            x-bind:class="{ 'filament-preview-resizing': isResizing }"
+        >
+            <div class="filament-preview-device" x-bind:style="deviceStyle()">
+                <div class="filament-preview-device-screen">
+                    <iframe
+                        x-ref="frame"
+                        title="{{ __('filament-preview::preview.frame_title') }}"
+                        class="filament-preview-panel-frame"
+                        x-bind:style="frameStyle()"
+                    ></iframe>
+                </div>
+
+                @foreach (['x', 'y', 'xy'] as $axis)
+                    <span
+                        x-show="device === 'responsive'"
+                        x-on:pointerdown.prevent="startResize($event, '{{ $axis }}')"
+                        class="filament-preview-handle filament-preview-handle-{{ $axis }}"
+                        aria-hidden="true"
+                    ></span>
+                @endforeach
+            </div>
         </div>
     </div>
 
