@@ -18,16 +18,20 @@ Do **not** use this skill for:
 - The package install itself (`composer require van-ons/filament-preview`, `php artisan filament:assets`), which is covered by the always-loaded guidelines.
 - Previewing something that isn't a model with a Filament create or edit page.
 
-## Step 1 — Make the model previewable
+## Step 1 — Register the plugin
+
+If the panel doesn't have it yet, add `->plugin(VanOns\FilamentPreview\FilamentPreviewPlugin::make())` to its panel provider. The plugin adds the preview to the create and edit pages of every previewable model; the pages need no changes.
+
+## Step 2 — Make the model previewable
 
 Implement `VanOns\FilamentPreview\Contracts\Previewable` on the model.
 
-- `fillForPreview(array $state)`: apply the form state with `fill()`, never `save()`. Only fill attributes the form actually has.
+- `fillForPreview(array $state)`: apply the form state with `fill()`, never `save()`. `use IsPreviewable;` provides one that fills the model's own columns, which is enough for most models. Write your own only when the model needs more.
 - For a relationship repeater, use `fillHasManyForPreview('blocks', $state['blocks'] ?? [])` from `FillsRelationsForPreview`. Pass `withTemporaryKeys: true` when the front-end keys a list by id.
 - For a relationship select (many-to-many), use `fillBelongsToManyForPreview('categories', $state['categories'] ?? [])`.
 - `previewRenderer()`: return the front-end controller class.
 
-## Step 2 — Render through the front-end controller
+## Step 3 — Render through the front-end controller
 
 Implement `VanOns\FilamentPreview\Contracts\RendersPreview` on the controller that shows the model publicly. Move the rendering out of the route action into `renderPreview(Model $record)`, and let the route action find the record and call it:
 
@@ -45,30 +49,24 @@ public function renderPreview(Model $record): Response
 
 Check `$record->exists` before using the record's key: a preview from the create page has none.
 
-## Step 3 — Add the preview to the resource pages
+## Step 4 — Front-end
 
-On both the create and the edit page of the resource:
+Nothing to do: the package adds the inline editor and the inline-editable fields to the HTML of every preview, and reloads the page after each change.
 
-1. `use InteractsWithPreview;`
-2. Add `PreviewAction::make()` to `getHeaderActions()` (first, so it sits next to the other header actions).
-
-## Step 4 — Inline editing on the front-end (optional)
-
-Follow `docs/usage/front-end.md` of the package:
-
-- **Inertia:** share `'preview' => fn () => FilamentPreview::isActive() ? ['fields' => FilamentPreview::fields()] : null` in `HandleInertiaRequests`, and render a component that calls `createInlineEditor({ getFields, reload: () => router.reload() })` from `vendor/van-ons/filament-preview/resources/js/index.js` while `preview` is set.
-- **Blade:** render `<x-filament-preview::fields />` in the layout and call `createInlineEditor()` when `#filament-preview-fields` exists.
 - Optionally set `--filament-preview-accent` in the site's CSS; the editor adds its own base styles while previewing.
+- Only when the front-end should reload differently, such as Inertia's `router.reload()`, set `inline_editing.inject_script` to `false` and start the editor as described in `docs/usage/front-end.md` of the package.
+- To change which fields of a page are inline-editable, `use InteractsWithPreview;` on that page and override `public function isInlineEditable(Field $field): bool`.
 
 ## Step 5 — Check values that aren't shown as text
 
-Inline-editable values carry invisible markers in the preview. Look for text fields whose value is used as a URL, slug, number, key or comparison on the front-end. Either exclude them (`inline_editing.excluded_fields`, or override `isInlineEditable()` on the page) or strip the markers where they're used (`stripPreviewMarkers()` in JS, `PreviewMarker::strip()` in PHP).
+Inline-editable values carry invisible markers in the preview. Look for text fields whose value is used as a URL, slug, number, key or comparison on the front-end. Either exclude them (`inline_editing.excluded_fields`, or `isInlineEditable()` on the page) or strip the markers where they're used (`stripPreviewMarkers()` in JS, `PreviewMarker::strip()` in PHP).
 
 Also make content that animates in on scroll render immediately while `FilamentPreview::isActive()`: the preview reloads as the editor types, and content mounted after a reveal animation ran may stay hidden.
 
 ## Verify
 
-- Open the edit page, click the preview action: the front-end shows next to the form.
+- Open the edit page: a preview button sits next to the header actions. Click it: the front-end shows next to the form.
+- Click text in the preview: it becomes editable, and typing updates the form.
 - Change a field: the preview updates within a second, and nothing is saved.
 - Add a relationship-repeater item: it appears in the preview.
 - Open the create page: the preview works before the record exists.

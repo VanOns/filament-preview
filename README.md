@@ -30,14 +30,12 @@ php artisan filament:assets
 Make the model previewable, and point it at the class that renders it on the front-end:
 
 ```php
+use VanOns\FilamentPreview\Concerns\IsPreviewable;
 use VanOns\FilamentPreview\Contracts\Previewable;
 
 class Page extends Model implements Previewable
 {
-    public function fillForPreview(array $state): void
-    {
-        $this->fill($state);
-    }
+    use IsPreviewable;
 
     public static function previewRenderer(): string
     {
@@ -60,27 +58,16 @@ class PageController extends Controller implements RendersPreview
 }
 ```
 
-Finally, add the trait and the action to the create and edit pages of the resource:
+Finally, register the plugin in your panel provider:
 
 ```php
-use VanOns\FilamentPreview\Actions\PreviewAction;
-use VanOns\FilamentPreview\Concerns\InteractsWithPreview;
+use VanOns\FilamentPreview\FilamentPreviewPlugin;
 
-class EditPage extends EditRecord
-{
-    use InteractsWithPreview;
-
-    protected function getHeaderActions(): array
-    {
-        return [
-            PreviewAction::make(),
-        ];
-    }
-}
+$panel->plugin(FilamentPreviewPlugin::make());
 ```
 
-The preview now opens next to the form and follows every change. To edit text by clicking it in the preview, add the
-front-end script as described in [Front-end](docs/usage/front-end.md).
+The create and edit pages of every resource whose model is previewable now have a preview button. The preview opens
+next to the form, follows every change, and lets editors edit text by clicking it, without changes to your front-end.
 
 ## Documentation
 

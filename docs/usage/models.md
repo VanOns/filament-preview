@@ -5,14 +5,12 @@ two things: how to apply unsaved form state to the model, and which class render
 
 ```php
 use Illuminate\Database\Eloquent\Model;
+use VanOns\FilamentPreview\Concerns\IsPreviewable;
 use VanOns\FilamentPreview\Contracts\Previewable;
 
 class Page extends Model implements Previewable
 {
-    public function fillForPreview(array $state): void
-    {
-        $this->fill($state);
-    }
+    use IsPreviewable;
 
     public static function previewRenderer(): string
     {
@@ -35,20 +33,34 @@ form:
 | `Repeater::make('blocks')->relationship()` | A list of item states, in the order of the form |
 | `Select::make('categories')->relationship()` | An array of the selected keys            |
 
+The `IsPreviewable` trait provides a `fillForPreview()` that fills the model's own columns from the form state and
+leaves everything else, such as relationship fields, out. Write your own when the model needs more:
+
+```php
+public function fillForPreview(array $state): void
+{
+    $this->fill(Arr::only($state, ['title', 'intro', 'body']));
+}
+```
+
 ## Relations
 
 The `FillsRelationsForPreview` trait has helpers that replace a loaded relation with unsaved models:
 
 ```php
 use VanOns\FilamentPreview\Concerns\FillsRelationsForPreview;
+use VanOns\FilamentPreview\Concerns\IsPreviewable;
 
 class Article extends Model implements Previewable
 {
     use FillsRelationsForPreview;
+    use IsPreviewable {
+        fillForPreview as fillColumnsForPreview;
+    }
 
     public function fillForPreview(array $state): void
     {
-        $this->fill($state);
+        $this->fillColumnsForPreview($state);
 
         $this->fillHasManyForPreview('blocks', $state['blocks'] ?? []);
         $this->fillBelongsToManyForPreview('categories', $state['categories'] ?? []);

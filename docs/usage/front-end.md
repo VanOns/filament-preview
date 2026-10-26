@@ -1,13 +1,27 @@
 # Front-end
 
-The preview works without any front-end changes: your renderer is called with the unsaved model and the result is shown
-next to the form. To let editors [edit text in the preview](inline-editing.md), add the front-end script while a preview
-is rendered.
+The preview works without any front-end changes: your renderer is called with the unsaved model, and the package adds
+the [inline editor](inline-editing.md) and the inline-editable fields to the HTML it returns. After each change the
+editor reloads the page, keeping its scroll position.
+
+With a [CSP](https://laravel.com/docs/vite#content-security-policy-csp-nonce), the added script uses the nonce of
+`Vite::useCspNonce()`.
+
+## Starting the editor yourself
+
+To reload the preview your own way, for example with Inertia's `router.reload()`, which only fetches new props, start
+the editor from your front-end instead and turn off the added script:
+
+```php
+'inline_editing' => [
+    'inject_script' => false,
+],
+```
 
 The script ships with the package as a plain JavaScript module, so your bundler imports it straight from `vendor`. It is
 the same for every front-end; only how it gets the fields and reloads the page differs.
 
-## Inertia (React)
+### Inertia (React)
 
 Share the preview state in your `HandleInertiaRequests` middleware. Use a closure: it is resolved when the page is
 rendered, after the preview has been set up.
@@ -61,9 +75,7 @@ export default function Layout({ children }) {
 }
 ```
 
-`router.reload()` only fetches new props, so the page keeps its scroll position while the editor types.
-
-## Blade
+### Blade
 
 Render the fields in your layout with the Blade component, which outputs nothing outside a preview:
 

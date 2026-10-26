@@ -14,7 +14,7 @@ The package has been tested and verified to work with the following versions:
 
 - The preview is shown in an iframe on the same domain as the panel. Make sure your front-end doesn't forbid that,
   for example through an `X-Frame-Options: DENY` header or a `frame-ancestors 'none'` Content Security Policy.
-- Inline editing needs a JavaScript bundler, such as Vite, to import the front-end script from the package.
+- Inline editing needs no front-end changes: the package adds its script to the HTML of every preview.
 
 ## Compatibility
 

@@ -49,6 +49,9 @@ Every preview response gets the `X-Robots-Tag` header from `robots`, `noindex, n
 Set `inline_editing.enabled`, or `FILAMENT_PREVIEW_INLINE_EDITING`, to `false` to turn inline editing off. The preview
 still updates live.
 
+The inline editor is added to the HTML of every preview. Set `inline_editing.inject_script`, or
+`FILAMENT_PREVIEW_INJECT_SCRIPT`, to `false` when your front-end [starts it itself](usage/front-end.md#starting-the-editor-yourself).
+
 `inline_editing.excluded_fields` lists the field names that are never editable inline, because their value isn't shown
 as text. Wildcards are supported:
 
@@ -56,6 +59,10 @@ as text. Wildcards are supported:
 'excluded_fields' => [
     'slug',
     '*url',
+    '*path',
+    '*link',
+    '*href',
+    '*email',
     '*alt',
     'meta_*',
     '*_json',

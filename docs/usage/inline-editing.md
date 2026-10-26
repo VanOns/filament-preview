@@ -1,7 +1,7 @@
 # Inline editing
 
-With the [front-end script](front-end.md) in place, editors can click text in the preview and edit it right there. The
-change goes straight into the form in the sidebar, and is saved with the rest of the record.
+Editors can click text in the preview and edit it right there. The change goes straight into the form in the
+sidebar, and is saved with the rest of the record. No front-end changes are needed, see [Front-end](front-end.md).
 
 ## Editing
 
@@ -30,17 +30,23 @@ page, so there is nothing to click. A field is left out when:
 - it is disabled;
 - it is a URL, email, phone, password or numeric input;
 - its name matches one of the `inline_editing.excluded_fields` in the [configuration](../configuration.md), which by
-  default covers slugs, URLs, alt texts, meta fields, JSON and icon names.
+  default covers slugs, URLs, paths, links, email addresses, alt texts, meta fields, JSON and icon names.
 
-To decide per page, override `isInlineEditable()` on the page:
+To decide per page, use the `InteractsWithPreview` trait on the page and override `isInlineEditable()`:
 
 ```php
 use Filament\Forms\Components\Field;
+use VanOns\FilamentPreview\Concerns\InteractsWithPreview;
 use VanOns\FilamentPreview\Support\PreviewState;
 
-protected function isInlineEditable(Field $field): bool
+class EditProduct extends EditRecord
 {
-    return PreviewState::isTextField($field) && $field->getName() !== 'price';
+    use InteractsWithPreview;
+
+    public function isInlineEditable(Field $field): bool
+    {
+        return PreviewState::isTextField($field) && $field->getName() !== 'price';
+    }
 }
 ```
 

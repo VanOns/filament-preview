@@ -3,7 +3,7 @@
 Pages often show other records too, such as the articles in an overview or the locations in a list. Clicking one of
 those in the preview opens its editor in an overlay, without leaving the page you're working on:
 
-- when the edit page of that record uses `InteractsWithPreview`, it opens in the split view, with its own preview;
+- when that record is previewable too, it opens in the split view, with its own preview;
 - otherwise, it opens in the regular editor.
 
 The overlay is one layer deep: in it, only that record can be edited. Records in its preview can't be opened in
@@ -18,6 +18,7 @@ No setup is needed. A record loaded while rendering the preview can be opened wh
 - a panel has a resource for its model, with an edit page;
 - the logged-in user may edit it, according to the resource;
 - it was loaded with its key, so not with `get(['title', 'slug'])` alone;
+- in a panel with tenancy, it belongs to the tenant the preview was opened from;
 - it has a title: the record title attribute of the resource, or else the first of
   `entries.title_attributes` in the [configuration](../configuration.md#linked-records) that holds text.
 
@@ -31,7 +32,8 @@ keep working as they are.
 ## How it works
 
 Like the [inline-editable fields](inline-editing.md#how-it-works), the title of each of these records gets an invisible
-marker while the preview renders, and the front-end script removes it again. The marker is added to the loaded record
+marker while the preview renders, and the front-end script removes it again, also from attributes such as the `alt`
+of an image. The marker is added to the loaded record
 only, never saved. Strip it with `stripPreviewMarkers()` or `PreviewMarker::strip()` where a title is used as
 something other than text.
 
