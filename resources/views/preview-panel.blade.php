@@ -11,10 +11,28 @@
         refreshTimeout: null,
         removeMessageListener: null,
         entryUrl: null,
+        // The device the preview is shown on, remembered across pages.
+        device: 'desktop',
+        isLandscape: false,
+        stageWidth: 0,
+        stageHeight: 0,
         // Names the stored preview. It is scoped to the user, so the browser can choose it.
         token: [...crypto.getRandomValues(new Uint8Array(20))].map((byte) => byte.toString(16).padStart(2, '0')).join(''),
 
         init() {
+            try {
+                ({ device: this.device = 'desktop', isLandscape: this.isLandscape = false } = JSON.parse(localStorage.getItem('filament-preview-device')) ?? {});
+            } catch {}
+
+            this.$watch('device', () => this.rememberDevice());
+            this.$watch('isLandscape', () => this.rememberDevice());
+
+            // A device that doesn't fit is scaled down, so track the room there is.
+            new ResizeObserver(([entry]) => {
+                this.stageWidth = entry.contentRect.width;
+                this.stageHeight = entry.contentRect.height;
+            }).observe(this.$refs.stage);
+
             const scheduleRefresh = () => {
                 if (! this.isOpen || this.isEditingInline) {
                     return;
@@ -136,6 +154,25 @@
             this.removeMessageListener?.();
             this.removeMorphHooks.forEach((removeHook) => removeHook());
             document.documentElement.classList.remove('filament-preview-open');
+        },
+
+        rememberDevice() {
+            localStorage.setItem('filament-preview-device', JSON.stringify({ device: this.device, isLandscape: this.isLandscape }));
+        },
+
+        // The viewport of the device, in CSS pixels, so the front-end's breakpoints apply. Desktop
+        // uses all the room there is.
+        frameStyle() {
+            const size = { tablet: [768, 1024], mobile: [390, 844] }[this.device];
+
+            if (! size) {
+                return {};
+            }
+
+            const [width, height] = this.isLandscape ? [size[1], size[0]] : size;
+            const scale = Math.min(1, (this.stageWidth - 48) / width, (this.stageHeight - 48) / height);
+
+            return { width: `${width}px`, height: `${height}px`, transform: `translate(-50%, -50%) scale(${Math.max(scale, 0.1)})` };
         },
 
         // Stores the form state for the preview and returns its URL.
@@ -414,21 +451,57 @@
     x-on:keydown.escape.window="entryUrl && closeEntry()"
 >
     <div x-show="isOpen" x-cloak class="filament-preview-panel">
-        <iframe
-            x-ref="frame"
-            title="{{ __('filament-preview::preview.frame_title') }}"
-            class="filament-preview-panel-frame"
-        ></iframe>
+        {{-- These buttons work in the browser only. A target no request has keeps Filament from disabling them during the refreshes. --}}
+        <div class="filament-preview-toolbar">
+            <x-filament::button
+                color="gray"
+                size="sm"
+                icon="heroicon-m-x-mark"
+                x-on:click="toggle()"
+                wire:target="filamentPreviewToolbar"
+                class="filament-preview-toolbar-close"
+            >
+                {{ __('filament-preview::preview.actions.close') }}
+            </x-filament::button>
 
-        <x-filament::icon-button
-            icon="heroicon-m-x-mark"
-            color="gray"
-            size="lg"
-            :label="__('filament-preview::preview.actions.close')"
-            :tooltip="__('filament-preview::preview.actions.close')"
-            x-on:click="toggle()"
-            class="filament-preview-panel-close"
-        />
+            <div class="filament-preview-toolbar-devices" role="group" aria-label="{{ __('filament-preview::preview.devices.label') }}">
+                @foreach (['desktop' => 'heroicon-o-computer-desktop', 'tablet' => 'heroicon-o-device-tablet', 'mobile' => 'heroicon-o-device-phone-mobile'] as $device => $icon)
+                    <x-filament::icon-button
+                        :icon="$icon"
+                        color="gray"
+                        :label="__('filament-preview::preview.devices.' . $device)"
+                        :tooltip="__('filament-preview::preview.devices.' . $device)"
+                        x-on:click="device = '{{ $device }}'"
+                        wire:target="filamentPreviewToolbar"
+                        x-bind:class="{ 'filament-preview-toolbar-active': device === '{{ $device }}' }"
+                        x-bind:aria-pressed="device === '{{ $device }}'"
+                    />
+                @endforeach
+
+                <span class="filament-preview-toolbar-separator"></span>
+
+                <x-filament::icon-button
+                    icon="heroicon-o-arrow-path"
+                    color="gray"
+                    :label="__('filament-preview::preview.actions.rotate')"
+                    :tooltip="__('filament-preview::preview.actions.rotate')"
+                    x-on:click="isLandscape = ! isLandscape"
+                    wire:target="filamentPreviewToolbar"
+                    x-bind:disabled="device === 'desktop'"
+                    x-bind:aria-pressed="isLandscape"
+                    x-bind:class="{ 'filament-preview-toolbar-active': isLandscape && device !== 'desktop' }"
+                />
+            </div>
+        </div>
+
+        <div x-ref="stage" class="filament-preview-stage" x-bind:data-device="device">
+            <iframe
+                x-ref="frame"
+                title="{{ __('filament-preview::preview.frame_title') }}"
+                class="filament-preview-panel-frame"
+                x-bind:style="frameStyle()"
+            ></iframe>
+        </div>
     </div>
 
     <div

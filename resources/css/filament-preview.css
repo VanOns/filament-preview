@@ -83,8 +83,49 @@ html.filament-preview-open form#form > .fi-sc:last-child {
     right: 0;
     left: var(--filament-preview-editor-width);
     z-index: 30;
+    display: flex;
+    flex-direction: column;
     border-left: 1px solid var(--gray-200);
     background-color: white;
+}
+
+/* Close on the side of the editor, the devices in the middle. */
+.filament-preview-toolbar {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--gray-200);
+}
+
+.filament-preview-toolbar-close {
+    justify-self: start;
+}
+
+.filament-preview-toolbar-devices {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.filament-preview-toolbar-separator {
+    width: 1px;
+    height: 1.25rem;
+    margin-inline: 0.25rem;
+    background-color: var(--gray-200);
+}
+
+.filament-preview-toolbar .fi-icon-btn.filament-preview-toolbar-active {
+    background-color: var(--gray-100);
+    color: var(--primary-600);
+}
+
+.filament-preview-stage {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
 }
 
 .filament-preview-panel-frame {
@@ -93,16 +134,24 @@ html.filament-preview-open form#form > .fi-sc:last-child {
     border: 0;
 }
 
-.filament-preview-panel-close {
+/* A tablet or phone: its own viewport, centred and scaled down when it doesn't fit. */
+.filament-preview-stage:not([data-device='desktop']) {
+    background-color: var(--gray-100);
+}
+
+.filament-preview-stage:not([data-device='desktop']) .filament-preview-panel-frame {
     position: absolute;
-    right: 1rem;
-    bottom: 1rem;
-    border-radius: 9999px;
+    top: 50%;
+    left: 50%;
+    border-radius: 1rem;
     background-color: white;
     box-shadow:
         0 0 0 1px color-mix(in oklab, var(--gray-950) 10%, transparent),
-        0 10px 15px -3px rgb(0 0 0 / 0.1),
-        0 4px 6px -4px rgb(0 0 0 / 0.1);
+        0 20px 25px -5px rgb(0 0 0 / 0.1),
+        0 8px 10px -6px rgb(0 0 0 / 0.1);
+    transition:
+        width 0.2s,
+        height 0.2s;
 }
 
 /* The editor of another record, opened by clicking it in the preview. */
@@ -140,12 +189,29 @@ html.filament-preview-open form#form > .fi-sc:last-child {
 }
 
 html.dark.filament-preview-open form#form > .fi-sc:last-child,
-.dark .filament-preview-panel-close,
 .dark .filament-preview-entry-dialog,
 .dark .filament-preview-entry-close {
     background-color: var(--gray-900);
 }
 
+.dark .filament-preview-panel,
+.dark .filament-preview-toolbar {
+    border-color: color-mix(in oklab, white 10%, transparent);
+}
+
 .dark .filament-preview-panel {
-    border-left-color: color-mix(in oklab, white 10%, transparent);
+    background-color: var(--gray-900);
+}
+
+.dark .filament-preview-toolbar-separator {
+    background-color: color-mix(in oklab, white 10%, transparent);
+}
+
+.dark .filament-preview-toolbar .fi-icon-btn.filament-preview-toolbar-active {
+    background-color: color-mix(in oklab, white 5%, transparent);
+    color: var(--primary-400);
+}
+
+.dark .filament-preview-stage:not([data-device='desktop']) {
+    background-color: var(--gray-950);
 }

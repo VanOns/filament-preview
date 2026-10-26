@@ -5,6 +5,13 @@ return [
         'preview' => 'Voorbeeld',
         'close' => 'Voorbeeld sluiten',
         'close_entry' => 'Editor sluiten',
+        'rotate' => 'Draaien',
+    ],
+    'devices' => [
+        'label' => 'Apparaat',
+        'desktop' => 'Desktop',
+        'tablet' => 'Tablet',
+        'mobile' => 'Mobiel',
     ],
     'link' => [
         'heading' => 'Link bewerken',

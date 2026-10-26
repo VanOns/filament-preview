@@ -5,6 +5,13 @@ return [
         'preview' => 'Preview',
         'close' => 'Close preview',
         'close_entry' => 'Close editor',
+        'rotate' => 'Rotate',
+    ],
+    'devices' => [
+        'label' => 'Device',
+        'desktop' => 'Desktop',
+        'tablet' => 'Tablet',
+        'mobile' => 'Mobile',
     ],
     'link' => [
         'heading' => 'Edit link',
