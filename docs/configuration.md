@@ -34,7 +34,8 @@ lifetime in seconds.
 
 While a preview renders, what your front-end writes to the default cache, such as a cached menu or page fragment,
 stays in memory for that request: unsaved content never ends up in the cache your visitors are served from. Reading
-from the cache works as usual. Set `cache.isolate` to `false` to turn this off.
+from the cache works as usual, except for tagged values, and locks are taken in memory too. Set `cache.isolate` to
+`false` to turn this off.
 
 ## Editor width
 

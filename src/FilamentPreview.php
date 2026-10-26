@@ -20,7 +20,7 @@ class FilamentPreview
     protected bool $isActive = false;
 
     /**
-     * @var array<string, array{path: string, type: string, attachment?: int|string}>
+     * @var array<string, array{path: string, type: string, attachment?: int|string|null}>
      */
     protected array $fields = [];
 
@@ -46,14 +46,14 @@ class FilamentPreview
     /**
      * The resource and panel of each model class, or null when it has none.
      *
-     * @var array<class-string<Model>, array{class-string<resource>, string}|null>
+     * @var array<class-string<Model>, array{class-string<\Filament\Resources\Resource>, string}|null>
      */
     protected array $resources = [];
 
     /**
      * Marks the current request as a preview. Called by the preview route.
      *
-     * @param  array<string, array{path: string, type: string, attachment?: int|string}>  $fields
+     * @param  array<string, array{path: string, type: string, attachment?: int|string|null}>  $fields
      */
     public function activate(array $fields, ?Model $record = null, ?string $panel = null, ?Model $tenant = null): void
     {
@@ -77,7 +77,7 @@ class FilamentPreview
     /**
      * The inline-editable fields, keyed by the id of the marker in their value.
      *
-     * @return array<string, array{path: string, type: string, attachment?: int|string}>
+     * @return array<string, array{path: string, type: string, attachment?: int|string|null}>
      */
     public function fields(): array
     {
@@ -151,7 +151,7 @@ class FilamentPreview
     }
 
     /**
-     * @return array{class-string<resource>, string}|null
+     * @return array{class-string<\Filament\Resources\Resource>, string}|null
      */
     protected function resourceFor(Model $model): ?array
     {
@@ -179,7 +179,7 @@ class FilamentPreview
      * title attribute of its resource, or the first configured one it has.
      * Attributes with a cast or a JSON value, such as translations, don't count.
      *
-     * @param  class-string<resource>  $resource
+     * @param  class-string<\Filament\Resources\Resource>  $resource
      */
     protected function titleAttributeOf(Model $model, string $resource): ?string
     {
@@ -213,8 +213,7 @@ class FilamentPreview
     }
 
     /**
-     * Records are marked as they are loaded. Only listens once a preview is
-     * active, so other requests don't pay for it.
+     * Records are marked as they are loaded, once a preview is active.
      */
     protected function listenForEntries(): void
     {

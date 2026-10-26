@@ -16,6 +16,7 @@ use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
 /**
  * Turns the current, unsaved state of a Filament form into the state a
@@ -91,7 +92,27 @@ class PreviewState
             data_set($state, $this->toPreviewStatePath($rawState, $state, $repeater->getStatePath()), $items);
         }
 
-        return $this->markEditableValues($state, $rawState, $editableFields);
+        return $this->markEditableValues($this->withoutUploads($state), $rawState, $editableFields);
+    }
+
+    /**
+     * Leaves out files that are uploaded but not saved yet, which can't be
+     * stored. The record keeps showing its saved files instead.
+     *
+     * @param  array<array-key, mixed>  $state
+     * @return array<array-key, mixed>
+     */
+    protected function withoutUploads(array $state): array
+    {
+        foreach ($state as $key => $value) {
+            if ($value instanceof TemporaryUploadedFile) {
+                unset($state[$key]);
+            } elseif (is_array($value)) {
+                $state[$key] = $this->withoutUploads($value);
+            }
+        }
+
+        return $state;
     }
 
     /**

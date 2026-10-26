@@ -15,7 +15,8 @@ class PreviewStore
     /**
      * @param  array{
      *     model: class-string<\Illuminate\Database\Eloquent\Model>,
-     *     key: mixed,
+     *     resource?: class-string<\Filament\Resources\Resource>,
+     *     key: int|string|null,
      *     state: array<string, mixed>,
      *     fields: array<string, array{path: string, type: string, attachment?: int|string|null}>,
      *     panel?: string|null,
@@ -49,6 +50,7 @@ class PreviewStore
     /**
      * @return array{
      *     model: class-string<\Illuminate\Database\Eloquent\Model&\VanOns\FilamentPreview\Contracts\Previewable>,
+     *     resource?: class-string<\Filament\Resources\Resource>,
      *     key: int|string|null,
      *     state: array<string, mixed>,
      *     fields: array<string, array{path: string, type: string, attachment?: int|string|null}>,

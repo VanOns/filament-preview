@@ -48,10 +48,10 @@ class PreviewMarker
     }
 
     /**
-     * Removes all markers from a value.
+     * Removes all markers from a value, also one cut off by a length limit.
      */
     public static function strip(string $value): string
     {
-        return preg_replace('/[' . self::START . self::ENTRY_START . '][' . implode('', self::DIGITS) . ']*' . self::END . '/u', '', $value) ?? $value;
+        return preg_replace('/[' . self::START . self::ENTRY_START . '][' . implode('', self::DIGITS) . ']*' . self::END . '?/u', '', $value) ?? $value;
     }
 }

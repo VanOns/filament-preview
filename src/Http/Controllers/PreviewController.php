@@ -2,6 +2,7 @@
 
 namespace VanOns\FilamentPreview\Http\Controllers;
 
+use Filament\Facades\Filament;
 use Illuminate\Cache\CacheManager;
 use Illuminate\Contracts\Support\Responsable;
 use Illuminate\Database\Eloquent\Model;
@@ -10,6 +11,7 @@ use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Vite;
 use Symfony\Component\HttpFoundation\Response;
+use VanOns\FilamentPreview\Contracts\Previewable;
 use VanOns\FilamentPreview\Contracts\RendersPreview;
 use VanOns\FilamentPreview\FilamentPreview;
 use VanOns\FilamentPreview\Support\PreviewCacheStore;
@@ -30,14 +32,26 @@ class PreviewController extends Controller
         }
 
         $stored = PreviewStore::get($token) ?? abort(404);
+        $panel = $stored['panel'] ?? null;
+        $tenant = $this->tenant($stored['tenant'] ?? null);
 
+        // As in the editor, such as for the policies that decide which records can be opened.
+        Filament::setCurrentPanel($panel);
+        Filament::setTenant($tenant, isQuiet: true);
+
+        // The editor's own query, which may also find drafts or trashed records.
+        $query = isset($stored['resource'])
+            ? $stored['resource']::getRecordRouteBindingEloquentQuery()
+            : $stored['model']::query();
+
+        /** @var Model&Previewable $record */
         $record = $stored['key'] === null
             ? new $stored['model']()
-            : $stored['model']::query()->findOrFail($stored['key']);
+            : $query->whereKey($stored['key'])->firstOrFail();
 
         $record->fillForPreview($stored['state']);
 
-        $preview->activate($stored['fields'], $record, $stored['panel'] ?? null, $this->tenant($stored['tenant'] ?? null));
+        $preview->activate($stored['fields'], $record, $panel, $tenant);
 
         /** @var RendersPreview $renderer */
         $renderer = app($record::previewRenderer());
@@ -51,6 +65,7 @@ class PreviewController extends Controller
         PreviewStore::putEntries($token, $preview->entries());
 
         $response->headers->set('X-Robots-Tag', config('filament-preview.robots'));
+        $response->headers->set('Cache-Control', 'no-store, private');
 
         if (config('filament-preview.inline_editing.inject_script')) {
             $this->injectScript($response, $preview);

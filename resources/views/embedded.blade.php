@@ -1,5 +1,7 @@
 {{-- Rendered on every panel page. In the overlay of another preview, only this record can be edited: the panel navigation is left out and other pages can't be opened. --}}
-<script>
+@php($cspNonce = \Illuminate\Support\Facades\Vite::cspNonce())
+
+<script @if (filled($cspNonce)) nonce="{{ $cspNonce }}" @endif>
     if (window.frameElement?.classList.contains('filament-preview-entry-frame')) {
         document.documentElement.classList.add('filament-preview-embedded');
 

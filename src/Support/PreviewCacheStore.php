@@ -3,6 +3,7 @@
 namespace VanOns\FilamentPreview\Support;
 
 use Illuminate\Cache\ArrayStore;
+use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Contracts\Cache\Store;
 
 /**
@@ -10,7 +11,7 @@ use Illuminate\Contracts\Cache\Store;
  * store, but writes stay in memory. Unsaved content and the markers in it
  * never reach the cache that visitors are served from.
  */
-class PreviewCacheStore implements Store
+class PreviewCacheStore implements LockProvider, Store
 {
     protected ArrayStore $memory;
 
@@ -109,5 +110,25 @@ class PreviewCacheStore implements Store
     public function getPrefix()
     {
         return $this->store->getPrefix();
+    }
+
+    /**
+     * Tagged values stay in memory only: each store keeps tags its own way.
+     *
+     * @param  array<int, string>  $names
+     */
+    public function tags($names)
+    {
+        return $this->memory->tags($names);
+    }
+
+    public function lock($name, $seconds = 0, $owner = null)
+    {
+        return $this->memory->lock($name, $seconds, $owner);
+    }
+
+    public function restoreLock($name, $owner)
+    {
+        return $this->memory->restoreLock($name, $owner);
     }
 }

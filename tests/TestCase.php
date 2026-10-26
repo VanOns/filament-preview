@@ -59,6 +59,8 @@ abstract class TestCase extends BaseTestCase
     {
         $app['config']->set('app.key', 'base64:' . base64_encode(str_repeat('a', 32)));
         $app['config']->set('cache.default', 'array');
+        // Like a real store, which can't hold everything a form state can.
+        $app['config']->set('cache.stores.array.serialize', true);
         $app['config']->set('auth.providers.users.model', User::class);
     }
 

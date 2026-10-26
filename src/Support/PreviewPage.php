@@ -28,7 +28,7 @@ class PreviewPage
 
     public const ENTRY_METHOD = 'filamentPreviewEntry';
 
-    public const LINK_ACTION = 'editPreviewLink';
+    public const LINK_ACTION = 'filamentPreviewEditLink';
 
     /**
      * @param  object|class-string  $page
@@ -55,7 +55,8 @@ class PreviewPage
     {
         $previewState = new PreviewState(
             $page->getSchema('form'),
-            fn (Field $field): bool => static::isInlineEditable($page, $field),
+            // A page can decide per field, see InteractsWithPreview.
+            method_exists($page, 'isInlineEditable') ? fn (Field $field): bool => (bool) $page->isInlineEditable($field) : null,
         );
 
         $isEnabled = config('filament-preview.inline_editing.enabled');
@@ -68,6 +69,7 @@ class PreviewPage
 
         PreviewStore::put($token, [
             'model' => $page->getModel(),
+            'resource' => $page::getResource(),
             'key' => $page->getRecord()?->getKey(),
             'state' => $state,
             // Shared with the front-end as one map: fields by marker id, images by file path. A
@@ -179,18 +181,5 @@ class PreviewPage
         }
 
         return [];
-    }
-
-    /**
-     * A page can decide per field by defining `isInlineEditable(Field $field): bool`,
-     * see {@see \VanOns\FilamentPreview\Traits\InteractsWithPreview}.
-     */
-    protected static function isInlineEditable(object $page, Field $field): bool
-    {
-        if (method_exists($page, 'isInlineEditable')) {
-            return (bool) $page->isInlineEditable($field);
-        }
-
-        return PreviewState::isTextField($field) || PreviewState::isImageField($field);
     }
 }
