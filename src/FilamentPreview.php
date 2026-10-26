@@ -6,6 +6,7 @@ use Filament\Facades\Filament;
 use Filament\Resources\Resource;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 use VanOns\FilamentPreview\Support\PreviewMarker;
 use VanOns\FilamentPreview\Support\PreviewPage;
 use WeakMap;
@@ -176,6 +177,7 @@ class FilamentPreview
     /**
      * The attribute that holds the record's title as plain text: the record
      * title attribute of its resource, or the first configured one it has.
+     * Attributes with a cast or a JSON value, such as translations, don't count.
      *
      * @param  class-string<resource>  $resource
      */
@@ -189,12 +191,25 @@ class FilamentPreview
         ];
 
         foreach (array_filter($candidates) as $attribute) {
-            if (is_string($attributes[$attribute] ?? null) && $attributes[$attribute] !== '') {
-                return $attribute;
+            $value = $attributes[$attribute] ?? null;
+
+            // A marker would break a value the model decodes, such as JSON or an encrypted string.
+            if (! is_string($value) || $value === '' || $model->hasCast($attribute) || $this->isJsonStructure($value)) {
+                continue;
             }
+
+            return $attribute;
         }
 
         return null;
+    }
+
+    /**
+     * A JSON object or list, not a title such as "2025" that happens to be valid JSON.
+     */
+    protected function isJsonStructure(string $value): bool
+    {
+        return in_array($value[0], ['{', '['], true) && Str::isJson($value);
     }
 
     /**

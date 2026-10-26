@@ -20,7 +20,8 @@ No setup is needed. A record loaded while rendering the preview can be opened wh
 - it was loaded with its key, so not with `get(['title', 'slug'])` alone;
 - in a panel with tenancy, it belongs to the tenant the preview was opened from;
 - it has a title: the record title attribute of the resource, or else the first of
-  `entries.title_attributes` in the [configuration](../configuration.md#linked-records) that holds text.
+  `entries.title_attributes` in the [configuration](../configuration.md#linked-records) that holds plain text. An
+  attribute with a cast or a JSON value, such as a translatable title, doesn't count.
 
 The previewed record itself is never one of them.
 
