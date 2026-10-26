@@ -124,21 +124,6 @@
                 Livewire.hook('island.morphed', reapplyActiveField),
             ];
 
-            // Cancel goes back in history or to the list, which would leave the page while the
-            // preview is open: close the preview instead. The overlay of another preview closes
-            // itself on cancel already.
-            this.$wire.$el.addEventListener('click', (event) => {
-                const button = event.target.closest('button, a');
-
-                if (! this.isOpen || this.isEmbedded() || ! button?.getAttribute('x-on:click')?.includes('history.back()')) {
-                    return;
-                }
-
-                event.preventDefault();
-                event.stopImmediatePropagation();
-                this.toggle();
-            }, true);
-
             // Outline in the preview whatever the field that has focus in the form renders.
             this.$wire.$el.addEventListener('focusin', (event) => this.highlightInPreview(this.pathOf(event.target)));
             this.$wire.$el.addEventListener('focusout', () => this.highlightInPreview(null));
