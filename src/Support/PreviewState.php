@@ -3,6 +3,7 @@
 namespace VanOns\FilamentPreview\Support;
 
 use Closure;
+use Filament\Forms\Components\Builder;
 use Filament\Forms\Components\Field;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\RichEditor;
@@ -12,6 +13,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\Support\Arrayable;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 
@@ -47,6 +49,11 @@ class PreviewState
      * @var array<int|string, bool>
      */
     protected array $markedIds = [];
+
+    /**
+     * @var array<string, string>|null
+     */
+    protected ?array $blocks = null;
 
     /**
      * @param  (Closure(Field): bool)|null  $isInlineEditable  Decides per field whether it can be edited inline.
@@ -139,6 +146,7 @@ class PreviewState
                 },
                 ...(static::linkFields($allFields, $field) === [] ? [] : ['link' => true]),
                 ...($field instanceof RichEditor ? ['toolbar' => static::richToolbar($field)] : []),
+                ...$this->blockOf((string) $statePath),
             ];
         }
 
@@ -227,12 +235,70 @@ class PreviewState
                         'path' => $field->getStatePath(),
                         'type' => 'image',
                         'attachment' => data_get($attachment, 'id'),
+                        ...$this->blockOf((string) $field->getStatePath()),
                     ];
                 }
             }
         }
 
         return $images;
+    }
+
+    /**
+     * The items of the builders in the form, such as the blocks of a page, with their label,
+     * keyed by state path. Only the outermost: a block in a block belongs to the outer one.
+     *
+     * @return array<string, string>
+     */
+    public function blocks(): array
+    {
+        if ($this->blocks !== null) {
+            return $this->blocks;
+        }
+
+        $builders = array_filter(
+            $this->form->getFlatComponents(withActions: false, withHidden: true),
+            fn (Component $component): bool => $component instanceof Builder,
+        );
+
+        usort($builders, fn (Builder $a, Builder $b): int => substr_count((string) $a->getStatePath(), '.') <=> substr_count((string) $b->getStatePath(), '.'));
+
+        $blocks = [];
+
+        foreach ($builders as $builder) {
+            $path = (string) $builder->getStatePath();
+            $items = data_get($this->form->getLivewire(), $path);
+
+            if (! is_array($items) || Arr::first(array_keys($blocks), fn (string $block): bool => str_starts_with($path, "{$block}.")) !== null) {
+                continue;
+            }
+
+            foreach (array_keys($items) as $index => $key) {
+                $item = $items[$key];
+                $block = is_array($item) ? $builder->getBlock((string) ($item['type'] ?? '')) : null;
+                $label = $block ? rescue(fn () => $block->getLabel($item['data'] ?? [], (string) $key, $index), $block->getName(), report: false) : null;
+
+                $blocks["{$path}.{$key}"] = strip_tags($label instanceof Htmlable ? $label->toHtml() : (string) $label);
+            }
+        }
+
+        return $this->blocks = $blocks;
+    }
+
+    /**
+     * The block a field belongs to, see {@see blocks()}.
+     *
+     * @return array{block?: string, blockLabel?: string}
+     */
+    protected function blockOf(string $statePath): array
+    {
+        foreach ($this->blocks() as $block => $label) {
+            if (str_starts_with($statePath, "{$block}.")) {
+                return ['block' => $block, 'blockLabel' => $label];
+            }
+        }
+
+        return [];
     }
 
     /**

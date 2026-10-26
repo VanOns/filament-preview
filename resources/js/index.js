@@ -4,7 +4,7 @@ import { injectStyles } from './styles.js'
 export { hasPreviewMarker, readEntryMarkers, readPreviewMarkers, stripPreviewMarkers }
 
 /**
- * @typedef {{ path: string, type: 'text' | 'multiline' | 'rich' | 'image', attachment?: number | string, link?: boolean, document?: boolean, toolbar?: string[] }} PreviewField
+ * @typedef {{ path: string, type: 'text' | 'multiline' | 'rich' | 'image', attachment?: number | string, link?: boolean, document?: boolean, toolbar?: string[], block?: string, blockLabel?: string }} PreviewField
  * @typedef {Record<string, PreviewField>} PreviewFields Text fields by marker id, images by file path.
  */
 
@@ -447,8 +447,92 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
 
         markImages()
 
+        // The texts of a block being edited don't move to another block.
+        if (!activeEdit) markBlocks()
+
         // Text the front-end rendered again has lost its outline.
         if (highlightedPath) applyHighlight()
+    }
+
+    // The blocks of the page, such as the items of a content builder: for each, the element
+    // around its texts that holds no text of another block or of the page itself. Images don't
+    // count: they are found by their file, which several blocks can show.
+    const markBlocks = () => {
+        const fields = getFields() ?? {}
+        const blockOfElement = new Map()
+        const blocks = new Map()
+
+        const add = (element, field) => {
+            if (!field) return
+
+            blockOfElement.set(element, field.block ?? null)
+
+            if (!field.block) return
+
+            if (!blocks.has(field.block)) blocks.set(field.block, { label: field.blockLabel ?? '', elements: [] })
+
+            blocks.get(field.block).elements.push(element)
+        }
+
+        document.querySelectorAll('[data-preview-fields]').forEach((element) => {
+            element.dataset.previewFields.split(' ').forEach((id) => add(element, fields[id]))
+        })
+
+        const holdsOther = (element, block) =>
+            [...blockOfElement].some(([marked, markedBlock]) => markedBlock !== block && element.contains(marked))
+
+        const regions = new Map()
+
+        blocks.forEach(({ label, elements }, block) => {
+            let region = elements[0]
+
+            while (region && !elements.every((element) => region.contains(element))) region = region.parentElement
+
+            while (
+                region?.parentElement &&
+                region.parentElement !== document.body &&
+                !holdsOther(region.parentElement, block)
+            ) {
+                region = region.parentElement
+            }
+
+            if (region && region !== document.body && !holdsOther(region, block)) regions.set(region, { block, label })
+        })
+
+        document.querySelectorAll('[data-preview-block]').forEach((element) => {
+            if (!regions.has(element)) {
+                element.removeAttribute('data-preview-block')
+                element.removeAttribute('data-preview-block-label')
+            }
+        })
+
+        regions.forEach(({ block, label }, region) => {
+            if (region.dataset.previewBlock !== block) region.dataset.previewBlock = block
+            if (region.dataset.previewBlockLabel !== label) region.dataset.previewBlockLabel = label
+        })
+    }
+
+    // The name of the block under the pointer, at its top left corner.
+    const blockLabel = document.createElement('div')
+    blockLabel.dataset.previewBlockName = ''
+
+    const showBlockLabel = () => {
+        const block = hoveredElement?.closest('[data-preview-block]')
+
+        if (!block || hoveredElement !== block || !block.dataset.previewBlockLabel) {
+            blockLabel.remove()
+
+            return
+        }
+
+        const { top, left } = block.getBoundingClientRect()
+
+        // Just above the block, so it covers none of it, unless the block starts at the top.
+        blockLabel.textContent = block.dataset.previewBlockLabel
+        blockLabel.style.top = `${Math.max(top, 0)}px`
+        blockLabel.style.left = `${Math.max(left, 0)}px`
+        blockLabel.style.transform = top > 24 ? 'translateY(-100%)' : ''
+        document.body.append(blockLabel)
     }
 
     const markImages = () => {
@@ -521,6 +605,7 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
         hoveredElement?.removeAttribute('data-preview-hover')
         hoveredElement = element
         element?.setAttribute('data-preview-hover', '')
+        showBlockLabel()
     }
 
     // Outlines what a click would edit or open. CSS :hover can't tell: a link that covers its
@@ -532,7 +617,10 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
                 markedTextAt(event.clientX, event.clientY)?.element ?? event.target.closest?.('[data-preview-field]')
             const target = field ? null : targetAt(event.clientX, event.clientY, !activeEdit)
 
-            setHovered(field ?? target?.image ?? target?.entry ?? null)
+            // A block, when nothing in it is under the pointer that a click would edit or open.
+            const block = activeEdit ? null : event.target.closest?.('[data-preview-block]')
+
+            setHovered(field ?? target?.image ?? target?.entry ?? block ?? null)
         })
     }
 
@@ -847,12 +935,18 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
             }
 
             const entryId = target?.entry?.dataset.previewEntry
+            const block = event.target.closest('[data-preview-block]')
 
             if (entryId) {
                 // Open the record in its own editor instead of following its link.
                 event.preventDefault()
                 event.stopPropagation()
                 postToEditor({ type: 'filament-preview:open-entry', id: entryId })
+            } else if (block && !event.target.closest(`a[href], ${CONTROLS}`)) {
+                // Open the block in the form, like its item in the builder.
+                event.preventDefault()
+                event.stopPropagation()
+                postToEditor({ type: 'filament-preview:reveal-block', path: block.dataset.previewBlock })
             } else if (!canOpenOtherPages && event.target.closest('a[href]')) {
                 event.preventDefault()
                 event.stopPropagation()
@@ -973,6 +1067,7 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
     window.addEventListener('message', handleMessage)
     document.addEventListener('selectionchange', scheduleFormatState)
     window.addEventListener('scroll', scheduleFormatState, { passive: true })
+    window.addEventListener('scroll', showBlockLabel, { passive: true })
 
     const editor = {
         destroy() {
@@ -989,6 +1084,8 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
             window.removeEventListener('message', handleMessage)
             document.removeEventListener('selectionchange', scheduleFormatState)
             window.removeEventListener('scroll', scheduleFormatState)
+            window.removeEventListener('scroll', showBlockLabel)
+            blockLabel.remove()
         },
     }
 

@@ -137,6 +137,8 @@
                     this.isEditingInline = false;
                     this.setActiveField(null);
                     this.refresh();
+                } else if (type === 'filament-preview:reveal-block') {
+                    this.revealBlock(path);
                 } else if (type === 'filament-preview:reveal-field') {
                     this.revealField(path);
                 } else if (type === 'filament-preview:focus-field') {
@@ -617,6 +619,26 @@
             }
 
             return null;
+        },
+
+        // Opens the item of a builder in the form, such as a block clicked in the preview, and
+        // points it out.
+        revealBlock(path) {
+            const [itemKey, builderName] = path.split('.').reverse();
+            const item = [...this.$wire.$el.querySelectorAll('.fi-fo-builder-item, .fi-fo-repeater-item')]
+                .find((item) => item.getAttribute('wire:key')?.includes(`.${builderName}.${itemKey}.`));
+
+            if (! item) {
+                return;
+            }
+
+            this.expandAround(item);
+
+            this.$nextTick(() => requestAnimationFrame(() => {
+                item.scrollIntoView({ block: 'start', behavior: 'smooth' });
+                item.classList.add('filament-preview-active-field');
+                setTimeout(() => item.classList.remove('filament-preview-active-field'), 1500);
+            }));
         },
 
         // Opens the collapsed containers around an element (repeater and builder items,

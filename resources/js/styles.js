@@ -35,6 +35,24 @@ const CSS = `
     outline: 3px dashed var(--filament-preview-accent, #f59e0b);
 }
 
+/* A block of the page, such as an item of a content builder, which opens in the form. */
+:where([data-preview-block][data-preview-hover]) {
+    outline: 2px dashed var(--filament-preview-accent, #f59e0b);
+    outline-offset: -2px;
+    cursor: pointer;
+}
+
+div[data-preview-block-name] {
+    position: fixed;
+    z-index: 2147483647;
+    padding: 0.125rem 0.5rem;
+    border-radius: 0.25rem;
+    background: var(--filament-preview-accent, #f59e0b);
+    color: #fff;
+    font: 500 12px/1.5 ui-sans-serif, system-ui, sans-serif;
+    pointer-events: none;
+}
+
 /* The text of the field that has focus in the form. */
 :where([data-preview-active]) {
     outline: 2px solid var(--filament-preview-accent, #f59e0b);

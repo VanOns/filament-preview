@@ -89,6 +89,12 @@ fields that belong together are found by name:
 
 Other text inside a link, such as a card description, is still edited in place.
 
+## Blocks
+
+The items of a builder, such as the content blocks of a page, are outlined with their name when you point at them in
+the preview, away from their texts and images. Clicking a block opens it in the form: its item scrolls into view, opens
+and is outlined for a moment. A block is recognised by its texts, so a block without any text can't be clicked.
+
 ## Images
 
 Images picked with the `AttachmentField` of
