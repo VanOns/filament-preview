@@ -6,9 +6,12 @@ use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Field;
+use Filament\Forms\Components\RichEditor;
+use Filament\Forms\Components\RichEditor\RichEditorTool;
 use Filament\Panel;
 use Filament\Resources\Pages\CreateRecord;
 use Filament\Resources\Pages\EditRecord;
+use Filament\Schemas\Schema;
 use Illuminate\Support\Arr;
 use VanOns\FilamentPreview\Actions\PreviewAction;
 use VanOns\FilamentPreview\Contracts\Previewable;
@@ -114,6 +117,30 @@ class PreviewPage
                     }
                 }
             });
+    }
+
+    /**
+     * The tools of the rich editor the preview can apply, grouped like its
+     * toolbar, with their icons and labels. Empty when they can't be resolved.
+     *
+     * @return array<int, array<string, RichEditorTool>>
+     */
+    public static function richTools(?object $page): array
+    {
+        if (! $page instanceof CreateRecord && ! $page instanceof EditRecord) {
+            return [];
+        }
+
+        $tools = rescue(
+            fn (): array => RichEditor::make('filamentPreviewToolbar')->container(Schema::make($page))->getTools(),
+            [],
+            report: false,
+        );
+
+        return array_map(
+            fn (array $group): array => array_filter(array_combine($group, array_map(fn (string $name) => $tools[$name] ?? null, $group))),
+            PreviewState::RICH_TOOLBAR,
+        );
     }
 
     /**

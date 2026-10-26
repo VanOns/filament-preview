@@ -4,7 +4,7 @@ import { injectStyles } from './styles.js'
 export { hasPreviewMarker, readEntryMarkers, readPreviewMarkers, stripPreviewMarkers }
 
 /**
- * @typedef {{ path: string, type: 'text' | 'multiline' | 'rich' | 'image', attachment?: number | string, link?: boolean, document?: boolean }} PreviewField
+ * @typedef {{ path: string, type: 'text' | 'multiline' | 'rich' | 'image', attachment?: number | string, link?: boolean, document?: boolean, toolbar?: string[] }} PreviewField
  * @typedef {Record<string, PreviewField>} PreviewFields Text fields by marker id, images by file path.
  */
 
@@ -17,6 +17,36 @@ const CONTROLS = 'button, label, select, option, input, textarea'
 
 // What clicking a record title opens the record from: the link or card it is in.
 const ENTRY_CONTAINERS = 'a, article, li'
+
+// The rich editor buttons the preview applies, as the editing commands of the browser. The rich
+// editor in the form turns the HTML they make into its own format.
+const FORMAT_COMMANDS = {
+    bold: ['bold'],
+    italic: ['italic'],
+    underline: ['underline'],
+    strike: ['strikeThrough'],
+    subscript: ['subscript'],
+    superscript: ['superscript'],
+    h1: ['formatBlock', 'h1'],
+    h2: ['formatBlock', 'h2'],
+    h3: ['formatBlock', 'h3'],
+    paragraph: ['formatBlock', 'p'],
+    alignStart: ['justifyLeft'],
+    alignCenter: ['justifyCenter'],
+    alignEnd: ['justifyRight'],
+    alignJustify: ['justifyFull'],
+    blockquote: ['formatBlock', 'blockquote'],
+    codeBlock: ['formatBlock', 'pre'],
+    bulletList: ['insertUnorderedList'],
+    orderedList: ['insertOrderedList'],
+    horizontalRule: ['insertHorizontalRule'],
+    clearFormatting: ['removeFormat'],
+    undo: ['undo'],
+    redo: ['redo'],
+}
+
+// Commands that do something once rather than switch a format on or off.
+const FORMAT_ACTIONS = ['insertHorizontalRule', 'removeFormat', 'undo', 'redo']
 
 // Elements rich text formats its text with, which belong to the text being edited.
 const TEXT_FORMATTING = 'a, b, strong, i, em, u, s, del, sub, sup, code, mark, small'
@@ -508,7 +538,8 @@ export function createInlineEditor({
         const original = textNode ? textNode.data : element.innerHTML
         // Ends this edit only: by the time the element loses focus, another one may have started.
         const handleBlur = () => {
-            if (activeEdit?.element === element) finishEditing(true)
+            // Held while the editor types a link URL outside the preview.
+            if (activeEdit?.element === element && !activeEdit.isHeld) finishEditing(true)
         }
 
         activeEdit = { element, textNode, original, field, hasChanged: false, handleBlur }
@@ -534,11 +565,108 @@ export function createInlineEditor({
         element.addEventListener('keydown', handleKeydown)
         element.addEventListener('blur', handleBlur)
 
-        postToEditor({ type: 'filament-preview:edit-start' })
+        postToEditor({ type: 'filament-preview:edit-start', toolbar: isRich ? (field.toolbar ?? []) : null })
         postToEditor({ type: 'filament-preview:reveal-field', path: field.path })
+        postFormatState()
+    }
+
+    // The selection of a rich text while the editor types a link URL outside the preview.
+    let heldRange = null
+
+    const selectedLink = () => {
+        const node = window.getSelection()?.anchorNode
+        const element = node instanceof Element ? node : node?.parentElement
+
+        return activeEdit?.element.contains(element) ? element.closest('a[href]') : null
+    }
+
+    const blockTag = () => String(document.queryCommandValue('formatBlock')).toLowerCase()
+
+    // Tells the toolbar in the editor which buttons are active, the link at the caret and where
+    // the text is, so the toolbar can sit next to it.
+    const postFormatState = () => {
+        if (activeEdit?.field.type !== 'rich') return
+
+        const active = Object.entries(FORMAT_COMMANDS)
+            .filter(([, [command, value]]) =>
+                value ? blockTag() === value : !FORMAT_ACTIONS.includes(command) && document.queryCommandState(command),
+            )
+            .map(([name]) => name)
+        const link = selectedLink()
+        const { top, bottom, left, right } = activeEdit.element.getBoundingClientRect()
+
+        postToEditor({
+            type: 'filament-preview:format-state',
+            active: link ? [...active, 'link'] : active,
+            link: link?.getAttribute('href') ?? null,
+            rect: { top, bottom, left, right },
+        })
+    }
+
+    let formatStateFrame = 0
+
+    const scheduleFormatState = () => {
+        cancelAnimationFrame(formatStateFrame)
+        formatStateFrame = requestAnimationFrame(postFormatState)
+    }
+
+    const restoreHeldSelection = () => {
+        if (!activeEdit) return
+
+        activeEdit.isHeld = false
+        activeEdit.element.focus()
+
+        if (heldRange) {
+            window.getSelection()?.removeAllRanges()
+            window.getSelection()?.addRange(heldRange)
+            heldRange = null
+        }
+    }
+
+    const holdEdit = () => {
+        if (!activeEdit) return
+
+        const selection = window.getSelection()
+
+        activeEdit.isHeld = true
+        heldRange = selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : null
+    }
+
+    const applyFormat = (name, url) => {
+        if (activeEdit?.field.type !== 'rich') return
+
+        restoreHeldSelection()
+
+        if (name === 'link') {
+            const link = selectedLink()
+
+            // A link is changed as a whole, also when only the caret is in it.
+            if (link && window.getSelection()?.isCollapsed) {
+                const range = document.createRange()
+                range.selectNodeContents(link)
+                window.getSelection().removeAllRanges()
+                window.getSelection().addRange(range)
+            }
+
+            document.execCommand(url ? 'createLink' : 'unlink', false, url || undefined)
+        } else if (FORMAT_COMMANDS[name]) {
+            const [command, value] = FORMAT_COMMANDS[name]
+
+            // A heading, quote or code block that is set already turns back into a paragraph.
+            document.execCommand(command, false, value && `<${blockTag() === value ? 'p' : value}>`)
+        }
+
+        postFormatState()
     }
 
     const handleClick = (event) => {
+        // Back in the preview while a link URL was being typed in the editor: drop that.
+        if (activeEdit?.isHeld) {
+            activeEdit.isHeld = false
+            heldRange = null
+            postToEditor({ type: 'filament-preview:link-cancel' })
+        }
+
         const hit = markedTextAt(event.clientX, event.clientY)
         const element = hit?.element ?? event.target.closest('[data-preview-field]')
 
@@ -656,6 +784,12 @@ export function createInlineEditor({
             reload()
         } else if (event.data?.type === 'filament-preview:highlight') {
             highlight(event.data.path)
+        } else if (event.data?.type === 'filament-preview:format') {
+            applyFormat(event.data.name, event.data.url)
+        } else if (event.data?.type === 'filament-preview:hold') {
+            holdEdit()
+        } else if (event.data?.type === 'filament-preview:release') {
+            restoreHeldSelection()
         }
     }
 
@@ -679,6 +813,8 @@ export function createInlineEditor({
     document.addEventListener('keydown', handleEscape)
     document.addEventListener('keydown', handleSave, true)
     window.addEventListener('message', handleMessage)
+    document.addEventListener('selectionchange', scheduleFormatState)
+    window.addEventListener('scroll', scheduleFormatState, { passive: true })
 
     const editor = {
         destroy() {
@@ -693,6 +829,8 @@ export function createInlineEditor({
             document.removeEventListener('keydown', handleEscape)
             document.removeEventListener('keydown', handleSave, true)
             window.removeEventListener('message', handleMessage)
+            document.removeEventListener('selectionchange', scheduleFormatState)
+            window.removeEventListener('scroll', scheduleFormatState)
         },
     }
 

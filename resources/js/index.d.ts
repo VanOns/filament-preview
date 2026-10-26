@@ -9,6 +9,8 @@ export interface PreviewField {
     link?: boolean
     /** For rich text: whether it is a document, such as a rich editor storing JSON, with a marker in each text. */
     document?: boolean
+    /** For rich text: the buttons of its rich editor's toolbar the preview can apply. */
+    toolbar?: string[]
 }
 
 /** The inline-editable fields of the current preview: text fields by marker id, images by file path. */

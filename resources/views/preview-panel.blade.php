@@ -1,5 +1,9 @@
 {{-- Split-view preview, added by the plugin to the create and edit pages of a previewable model. --}}
 {{-- The key keeps Livewire from replacing the panel when the markup before it changes, such as Filament's action modals. --}}
+@php
+    $richTools = \VanOns\FilamentPreview\Support\PreviewPage::richTools(\Livewire\Livewire::current());
+@endphp
+
 <div
     wire:key="filament-preview-panel"
     wire:ignore
@@ -18,6 +22,15 @@
         width: null,
         height: null,
         isResizing: false,
+        // The toolbar of a rich text being edited in the preview: its buttons, the active ones,
+        // the link at the caret and where the text is.
+        formatButtons: null,
+        formatGroups: @js(array_map(fn (array $group): array => array_keys($group), $richTools)),
+        activeFormats: [],
+        formatRect: null,
+        linkHref: null,
+        isLinkOpen: false,
+        linkUrl: '',
         devices: @js(config('filament-preview.devices')),
         stageWidth: 0,
         stageHeight: 0,
@@ -82,7 +95,7 @@
                     return;
                 }
 
-                const { type, path, value, id, attachment } = event.data ?? {};
+                const { type, path, value, id, attachment, toolbar, active, link, rect } = event.data ?? {};
 
                 // The preview may only write form state.
                 if (path !== undefined && (typeof path !== 'string' || ! path.startsWith('data.'))) {
@@ -93,9 +106,19 @@
                     // Reloading would replace the text while it is being typed.
                     this.isEditingInline = true;
                     clearTimeout(this.refreshTimeout);
+                    this.formatButtons = toolbar?.length ? toolbar : null;
+                    this.isLinkOpen = false;
+                } else if (type === 'filament-preview:format-state') {
+                    this.activeFormats = active ?? [];
+                    this.linkHref = link ?? null;
+                    this.formatRect = rect ?? null;
+                } else if (type === 'filament-preview:link-cancel') {
+                    this.isLinkOpen = false;
                 } else if (type === 'filament-preview:input') {
                     this.$wire.$set(path, value, false);
                 } else if (type === 'filament-preview:edit-end') {
+                    this.formatButtons = null;
+                    this.isLinkOpen = false;
                     this.isEditingInline = false;
                     this.setActiveField(null);
                     this.refresh();
@@ -247,6 +270,67 @@
             handle.addEventListener('pointermove', move);
             handle.addEventListener('pointerup', end);
             handle.addEventListener('pointercancel', end);
+        },
+
+        // Applies a button of the toolbar to the rich text being edited in the preview.
+        format(name) {
+            if (name === 'link') {
+                // The URL is typed here, so the preview keeps the edit and its selection meanwhile.
+                this.postToFrame({ type: 'filament-preview:hold' });
+                this.linkUrl = this.linkHref ?? '';
+                this.isLinkOpen = true;
+                this.$nextTick(() => this.$refs.linkInput?.focus());
+
+                return;
+            }
+
+            this.postToFrame({ type: 'filament-preview:format', name });
+        },
+
+        applyLink(url = this.linkUrl.trim()) {
+            this.isLinkOpen = false;
+            this.postToFrame({ type: 'filament-preview:format', name: 'link', url });
+        },
+
+        cancelLink() {
+            this.isLinkOpen = false;
+            this.postToFrame({ type: 'filament-preview:release' });
+        },
+
+        postToFrame(message) {
+            this.$refs.frame.contentWindow?.postMessage(message, window.location.origin);
+        },
+
+        showFormatSeparator(index) {
+            const isShown = (group) => group.some((name) => this.formatButtons?.includes(name));
+
+            return isShown(this.formatGroups[index]) && this.formatGroups.slice(0, index).some(isShown);
+        },
+
+        // Above the text being edited, or below it when there is no room, within the preview.
+        formatStyle() {
+            if (! this.formatRect || ! this.$refs.format) {
+                return {};
+            }
+
+            const frame = this.$refs.frame.getBoundingClientRect();
+            const stage = this.$refs.stage.getBoundingClientRect();
+            const { scale } = this.viewport();
+            const height = this.$refs.format.offsetHeight;
+            const width = this.$refs.format.offsetWidth;
+
+            let top = frame.top - stage.top + this.formatRect.top * scale - height - 8;
+
+            if (top < 8) {
+                top = frame.top - stage.top + this.formatRect.bottom * scale + 8;
+            }
+
+            const left = frame.left - stage.left + this.formatRect.left * scale;
+
+            return {
+                top: `${Math.min(Math.max(top, 8), stage.height - height - 8)}px`,
+                left: `${Math.min(Math.max(left, 8), Math.max(stage.width - width - 8, 8))}px`,
+            };
         },
 
         // Stores the form state for the preview and returns its URL.
@@ -599,6 +683,82 @@
             x-bind:data-device="device"
             x-bind:class="{ 'filament-preview-resizing': isResizing }"
         >
+            {{-- Mousedown would take the focus out of the preview, ending the edit. --}}
+            <div
+                x-ref="format"
+                x-show="formatButtons"
+                x-cloak
+                x-bind:style="formatStyle()"
+                x-on:mousedown="$event.target.closest('input') || $event.preventDefault()"
+                class="filament-preview-format"
+                role="toolbar"
+            >
+                <div x-show="! isLinkOpen" class="filament-preview-format-buttons">
+                    @foreach ($richTools as $index => $group)
+                        <span x-show="showFormatSeparator({{ $index }})" class="filament-preview-toolbar-separator"></span>
+
+                        @foreach ($group as $name => $tool)
+                            <x-filament::icon-button
+                                :icon="$tool->getIcon()"
+                                :icon-alias="$tool->getIconAlias()"
+                                color="gray"
+                                :label="$tool->getLabel()"
+                                :tooltip="$tool->getLabel()"
+                                x-show="formatButtons?.includes('{{ $name }}')"
+                                x-on:click="format('{{ $name }}')"
+                                wire:target="filamentPreviewToolbar"
+                                x-bind:class="{ 'filament-preview-toolbar-active': activeFormats.includes('{{ $name }}') }"
+                            />
+                        @endforeach
+                    @endforeach
+                </div>
+
+                <div x-show="isLinkOpen" class="filament-preview-format-link">
+                    <x-filament::input.wrapper>
+                        <x-filament::input
+                            type="url"
+                            x-ref="linkInput"
+                            x-model="linkUrl"
+                            x-on:keydown.enter.prevent="applyLink()"
+                            x-on:keydown.escape.prevent.stop="cancelLink()"
+                            placeholder="https://"
+                            :aria-label="__('filament-preview::preview.link.url')"
+                        />
+                    </x-filament::input.wrapper>
+
+                    <x-filament::icon-button
+                        icon="heroicon-m-check"
+                        color="primary"
+                        size="sm"
+                        :label="__('filament-preview::preview.link.apply')"
+                        :tooltip="__('filament-preview::preview.link.apply')"
+                        x-on:click="applyLink()"
+                        wire:target="filamentPreviewToolbar"
+                    />
+
+                    <x-filament::icon-button
+                        icon="heroicon-m-link-slash"
+                        color="gray"
+                        size="sm"
+                        :label="__('filament-preview::preview.link.remove')"
+                        :tooltip="__('filament-preview::preview.link.remove')"
+                        x-show="linkHref"
+                        x-on:click="applyLink('')"
+                        wire:target="filamentPreviewToolbar"
+                    />
+
+                    <x-filament::icon-button
+                        icon="heroicon-m-x-mark"
+                        color="gray"
+                        size="sm"
+                        :label="__('filament-preview::preview.link.cancel')"
+                        :tooltip="__('filament-preview::preview.link.cancel')"
+                        x-on:click="cancelLink()"
+                        wire:target="filamentPreviewToolbar"
+                    />
+                </div>
+            </div>
+
             <div class="filament-preview-device" x-bind:style="deviceStyle()">
                 <div class="filament-preview-device-screen">
                     <iframe

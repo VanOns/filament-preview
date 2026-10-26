@@ -19,6 +19,9 @@ return [
     'link' => [
         'heading' => 'Edit link',
         'apply' => 'Apply',
+        'url' => 'URL',
+        'remove' => 'Remove link',
+        'cancel' => 'Cancel',
     ],
     'frame_title' => 'Preview',
     'entry_frame_title' => 'Editor',

@@ -6,11 +6,13 @@ use Closure;
 use Filament\Forms\Components\Field;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\RichEditor;
+use Filament\Forms\Components\RichEditor\ToolbarButtonGroup;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\Support\Arrayable;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 
 /**
@@ -24,6 +26,19 @@ class PreviewState
      * The image field of van-ons/filament-attachment-library, optional.
      */
     public const ATTACHMENT_FIELD = 'VanOns\\FilamentAttachmentLibrary\\Forms\\Components\\AttachmentField';
+
+    /**
+     * The rich editor buttons the preview can apply to text it edits inline,
+     * grouped like the toolbar of the rich editor.
+     */
+    public const RICH_TOOLBAR = [
+        ['bold', 'italic', 'underline', 'strike', 'subscript', 'superscript', 'link'],
+        ['h1', 'h2', 'h3', 'paragraph'],
+        ['alignStart', 'alignCenter', 'alignEnd', 'alignJustify'],
+        ['blockquote', 'codeBlock', 'bulletList', 'orderedList', 'horizontalRule'],
+        ['clearFormatting'],
+        ['undo', 'redo'],
+    ];
 
     /**
      * The ids of the fields {@see toArray()} put a marker in, and whether the
@@ -123,6 +138,7 @@ class PreviewState
                     default => 'text',
                 },
                 ...(static::linkFields($allFields, $field) === [] ? [] : ['link' => true]),
+                ...($field instanceof RichEditor ? ['toolbar' => static::richToolbar($field)] : []),
             ];
         }
 
@@ -217,6 +233,24 @@ class PreviewState
         }
 
         return $images;
+    }
+
+    /**
+     * The buttons of a rich editor's toolbar the preview can apply.
+     *
+     * @return array<int, string>
+     */
+    public static function richToolbar(RichEditor $field): array
+    {
+        $buttons = [];
+
+        foreach ($field->getToolbarButtons() as $group) {
+            foreach ($group as $button) {
+                array_push($buttons, ...($button instanceof ToolbarButtonGroup ? $button->getButtons() : [$button]));
+            }
+        }
+
+        return array_values(array_intersect(Arr::flatten(static::RICH_TOOLBAR), $buttons));
     }
 
     /**

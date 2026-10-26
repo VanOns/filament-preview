@@ -19,6 +19,9 @@ return [
     'link' => [
         'heading' => 'Link bewerken',
         'apply' => 'Toepassen',
+        'url' => 'URL',
+        'remove' => 'Link verwijderen',
+        'cancel' => 'Annuleren',
     ],
     'frame_title' => 'Voorbeeld',
     'entry_frame_title' => 'Editor',

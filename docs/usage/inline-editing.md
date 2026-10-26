@@ -56,6 +56,12 @@ Rich editors can be edited inline whether they store HTML or JSON (`json()`). Cl
 editable at once, with its formatting, links and lists; the rich editor in the form turns the result back into its own
 format. Enter starts a new paragraph or list item.
 
+While rich text is edited, a toolbar above it has the buttons of its rich editor's toolbar that work in the preview:
+bold, italic, underline, strikethrough, subscript, superscript, links, headings, paragraphs, alignment, quotes, code
+blocks, lists, horizontal rules, clear formatting, undo and redo. **Link** asks for the URL in the toolbar; leave it
+empty or use the remove button to remove a link. Other buttons, such as tables, attachments, custom blocks, merge tags
+and colours, are used in the form itself.
+
 The text is edited where your front-end renders it. When the element around it also shows other text, such as a
 heading next to a JSON rich text rendered in the same element, editing it there would put that text in the field too:
 clicking it then scrolls the form to the field and focuses it instead.
