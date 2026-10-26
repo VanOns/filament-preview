@@ -45,6 +45,68 @@ const FORMAT_COMMANDS = {
     redo: ['redo'],
 }
 
+// The browser formats with these; the rich editor and the server use the others, which the
+// front-end's CSS may style differently, such as bold in a heading.
+const SEMANTIC_TAGS = { B: 'strong', I: 'em', STRIKE: 's' }
+
+/**
+ * Swaps the tags the browser formats with for the ones the rich editor uses, keeping the
+ * selection on the same text.
+ *
+ * @param {HTMLElement} element
+ */
+const toSemanticTags = (element) => {
+    const selection = window.getSelection()
+    const range = selection?.rangeCount ? selection.getRangeAt(0) : null
+    const bounds = range && [range.startContainer, range.startOffset, range.endContainer, range.endOffset]
+
+    element.querySelectorAll(Object.keys(SEMANTIC_TAGS).join(', ')).forEach((node) => {
+        const replacement = document.createElement(SEMANTIC_TAGS[node.tagName])
+
+        replacement.append(...node.childNodes)
+        node.replaceWith(replacement)
+
+        // A selection around the element itself moves to its replacement, which has the same children.
+        if (bounds?.[0] === node) bounds[0] = replacement
+        if (bounds?.[2] === node) bounds[2] = replacement
+    })
+
+    if (bounds && bounds[0].isConnected && bounds[2].isConnected) {
+        const restored = document.createRange()
+
+        restored.setStart(bounds[0], bounds[1])
+        restored.setEnd(bounds[2], bounds[3])
+        selection.removeAllRanges()
+        selection.addRange(restored)
+    }
+}
+
+/** The position of a point in an element, counted in characters of its text. */
+const textOffset = (root, node, offset) => {
+    const range = document.createRange()
+
+    range.selectNodeContents(root)
+    range.setEnd(node, offset)
+
+    return range.toString().length
+}
+
+/** The point at a position in an element, counted in characters of its text. */
+const pointAt = (root, position) => {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+    let remaining = position
+    let last = null
+
+    while (walker.nextNode()) {
+        if (remaining <= walker.currentNode.length) return [walker.currentNode, remaining]
+
+        remaining -= walker.currentNode.length
+        last = walker.currentNode
+    }
+
+    return last ? [last, last.length] : [root, root.childNodes.length]
+}
+
 // Commands that do something once rather than switch a format on or off.
 const FORMAT_ACTIONS = ['insertHorizontalRule', 'removeFormat', 'undo', 'redo']
 
@@ -489,6 +551,8 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
         element.removeEventListener('input', handleInput)
         element.removeEventListener('keydown', handleKeydown)
         element.removeEventListener('blur', handleBlur)
+        element.removeEventListener('beforeinput', handleBeforeInput)
+        element.removeAttribute('data-preview-editing')
         element.removeAttribute('contenteditable')
 
         if (textNode) {
@@ -507,8 +571,15 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
         postToEditor({ type: 'filament-preview:edit-end' })
     }
 
-    const handleInput = () => {
+    const handleInput = (event) => {
         if (!activeEdit) return
+
+        if (activeEdit.field.type === 'rich') {
+            // Bold and the like, from the toolbar or a shortcut such as Cmd/Ctrl + B.
+            if (event?.inputType?.startsWith('format')) toSemanticTags(activeEdit.element)
+
+            recordHistory(['insertText', 'deleteContentBackward', 'deleteContentForward'].includes(event?.inputType))
+        }
 
         activeEdit.hasChanged = true
         postToEditor({
@@ -529,7 +600,80 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
         } else if (event.key === 'Enter' && (activeEdit.field.type === 'text' || event.metaKey || event.ctrlKey)) {
             event.preventDefault()
             activeEdit.element.blur()
+        } else if (activeEdit.field.type === 'rich' && (event.metaKey || event.ctrlKey) && /^[zy]$/i.test(event.key)) {
+            event.preventDefault()
+            event.key.toLowerCase() === 'y' || event.shiftKey ? redo() : undo()
         }
+    }
+
+    // Rich text keeps its own history: the tags the browser formats with are swapped for others,
+    // which the browser's own undo doesn't know about.
+    const snapshot = () => {
+        const { element } = activeEdit
+        const range = window.getSelection()?.rangeCount ? window.getSelection().getRangeAt(0) : null
+        const isInside = range && element.contains(range.startContainer) && element.contains(range.endContainer)
+
+        return {
+            html: element.innerHTML,
+            selection: isInside
+                ? [
+                      textOffset(element, range.startContainer, range.startOffset),
+                      textOffset(element, range.endContainer, range.endOffset),
+                  ]
+                : null,
+        }
+    }
+
+    // Typing in quick succession is one step; anything else is a step of its own.
+    const recordHistory = (isTyping) => {
+        const history = activeEdit.history
+        const isSameStep = isTyping && history.isTyping && Date.now() - history.recordedAt < 1000
+
+        history.entries = history.entries.slice(0, history.index + (isSameStep ? 0 : 1))
+        history.entries.push(snapshot())
+        history.index = history.entries.length - 1
+        history.isTyping = isTyping
+        history.recordedAt = Date.now()
+    }
+
+    const restoreHistory = (index) => {
+        const { history, element } = activeEdit
+        const entry = history.entries[index]
+
+        history.index = index
+        history.isTyping = false
+        element.innerHTML = entry.html
+
+        if (entry.selection) {
+            const range = document.createRange()
+
+            range.setStart(...pointAt(element, entry.selection[0]))
+            range.setEnd(...pointAt(element, entry.selection[1]))
+            window.getSelection()?.removeAllRanges()
+            window.getSelection()?.addRange(range)
+        }
+
+        activeEdit.hasChanged = true
+        postToEditor({
+            type: 'filament-preview:input',
+            path: activeEdit.field.path,
+            value: readValue(element, activeEdit.field),
+        })
+        postFormatState()
+    }
+
+    const undo = () => activeEdit?.history.index > 0 && restoreHistory(activeEdit.history.index - 1)
+
+    const redo = () =>
+        activeEdit?.history.index < activeEdit?.history.entries.length - 1 &&
+        restoreHistory(activeEdit.history.index + 1)
+
+    // Undo and redo from the browser's own menus.
+    const handleBeforeInput = (event) => {
+        if (!['historyUndo', 'historyRedo'].includes(event.inputType)) return
+
+        event.preventDefault()
+        event.inputType === 'historyUndo' ? undo() : redo()
     }
 
     const startEditing = (element, field, hit, event) => {
@@ -564,6 +708,14 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
         element.addEventListener('input', handleInput)
         element.addEventListener('keydown', handleKeydown)
         element.addEventListener('blur', handleBlur)
+        // Outlined while it is edited, also rich text that is outlined per element otherwise.
+        element.setAttribute('data-preview-editing', '')
+
+        if (isRich) {
+            activeEdit.history = { entries: [], index: -1, isTyping: false, recordedAt: 0 }
+            recordHistory(false)
+            element.addEventListener('beforeinput', handleBeforeInput)
+        }
 
         postToEditor({ type: 'filament-preview:edit-start', toolbar: isRich ? (field.toolbar ?? []) : null })
         postToEditor({ type: 'filament-preview:reveal-field', path: field.path })
@@ -636,6 +788,12 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
         if (activeEdit?.field.type !== 'rich') return
 
         restoreHeldSelection()
+
+        if (name === 'undo' || name === 'redo') {
+            name === 'undo' ? undo() : redo()
+
+            return
+        }
 
         if (name === 'link') {
             const link = selectedLink()

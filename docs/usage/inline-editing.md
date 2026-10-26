@@ -62,6 +62,11 @@ blocks, lists, horizontal rules, clear formatting, undo and redo. **Link** asks 
 empty or use the remove button to remove a link. Other buttons, such as tables, attachments, custom blocks, merge tags
 and colours, are used in the form itself.
 
+Formatting uses the same tags as the rich editor, such as `<strong>` for bold, so your front-end's styles apply right
+away. What your front-end works out in JavaScript from the content, such as a line drawn under the bold words of a
+heading, updates once the edit is finished and the preview is rendered again. Undo and redo, from the toolbar or the
+keyboard, step through the changes made in the preview.
+
 The text is edited where your front-end renders it. When the element around it also shows other text, such as a
 heading next to a JSON rich text rendered in the same element, editing it there would put that text in the field too:
 clicking it then scrolls the form to the field and focuses it instead.

@@ -41,7 +41,7 @@ const CSS = `
 }
 
 /* Gradient text makes the caret transparent too, so give it its own colour. */
-:where([data-preview-field][contenteditable]) {
+:where([data-preview-editing]) {
     outline: 2px solid var(--filament-preview-accent, #f59e0b);
     caret-color: var(--filament-preview-accent, #f59e0b);
 }
