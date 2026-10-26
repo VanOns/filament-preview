@@ -107,6 +107,16 @@ class PreviewCacheStore implements LockProvider, Store
         return $this->memory->flush();
     }
 
+    /**
+     * Forgets what was written during the preview, so the real store answers again.
+     */
+    public function discardWrites(): void
+    {
+        $this->memory = new ArrayStore();
+        $this->forgotten = [];
+        $this->isFlushed = false;
+    }
+
     public function getPrefix()
     {
         return $this->store->getPrefix();

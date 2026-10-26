@@ -38,6 +38,15 @@ class FilamentPreview
 
     protected ?Model $tenant = null;
 
+    protected bool $isMarkingEntries = true;
+
+    /**
+     * The records whose title got a marker: the record, the attribute, the title and the marked title.
+     *
+     * @var list<array{Model, string, string, string}>
+     */
+    protected array $markedTitles = [];
+
     /**
      * @var WeakMap<Dispatcher, true>|null
      */
@@ -103,8 +112,14 @@ class FilamentPreview
      */
     public function markEntry(Model $model): void
     {
-        if (! $this->isActive || ! config('filament-preview.entries.enabled')) {
+        if (! $this->isActive || ! $this->isMarkingEntries || ! config('filament-preview.entries.enabled')) {
             return;
+        }
+
+        foreach (config('filament-preview.entries.excluded_models') as $excluded) {
+            if ($model instanceof $excluded) {
+                return;
+            }
         }
 
         // Without its key, such as when only some columns were selected, the record can't be opened.
@@ -143,11 +158,38 @@ class FilamentPreview
             'previewable' => PreviewPage::supports($resource::getPages()['edit']->getPage(), Filament::getPanel($panel)),
         ];
 
+        $title = $model->getAttributes()[$attribute];
+        $markedTitle = $title . PreviewMarker::encodeEntry($id);
+
         // Synced, so the marker never counts as a change if the record is saved.
-        $model->setRawAttributes([
-            ...$model->getAttributes(),
-            $attribute => $model->getAttributes()[$attribute] . PreviewMarker::encodeEntry($id),
-        ], sync: true);
+        $model->setRawAttributes([...$model->getAttributes(), $attribute => $markedTitle], sync: true);
+
+        $this->markedTitles[] = [$model, $attribute, $title, $markedTitle];
+    }
+
+    /**
+     * Whether the title of another record got a marker.
+     */
+    public function hasMarkedEntries(): bool
+    {
+        return $this->markedTitles !== [];
+    }
+
+    /**
+     * Takes the markers off the titles of other records and stops marking them, for a
+     * front-end that uses a title as more than text, such as in a route name.
+     */
+    public function withoutEntries(): void
+    {
+        foreach ($this->markedTitles as [$model, $attribute, $title, $markedTitle]) {
+            if (($model->getAttributes()[$attribute] ?? null) === $markedTitle) {
+                $model->setRawAttributes([...$model->getAttributes(), $attribute => $title], sync: true);
+            }
+        }
+
+        $this->isMarkingEntries = false;
+        $this->markedTitles = [];
+        $this->entries = [];
     }
 
     /**

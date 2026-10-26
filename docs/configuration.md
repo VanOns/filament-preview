@@ -101,5 +101,9 @@ off. A record is recognised by its title: the record title attribute of its reso
 'entries' => [
     'enabled' => true,
     'title_attributes' => ['title', 'name'],
+    'excluded_models' => [Audience::class],
 ],
 ```
+
+`entries.excluded_models` leaves out models whose title your front-end uses as more than text, such as in a route
+name or as a key.

@@ -9,8 +9,11 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Vite;
 use Symfony\Component\HttpFoundation\Response;
+use Throwable;
 use VanOns\FilamentPreview\Contracts\Previewable;
 use VanOns\FilamentPreview\Contracts\RendersPreview;
 use VanOns\FilamentPreview\FilamentPreview;
@@ -53,12 +56,21 @@ class PreviewController extends Controller
 
         $preview->activate($stored['fields'], $record, $panel, $tenant);
 
-        /** @var RendersPreview $renderer */
-        $renderer = app($record::previewRenderer());
-        $response = $renderer->renderPreview($record);
+        try {
+            $response = $this->render($request, $record);
+        } catch (Throwable $exception) {
+            if (! $preview->hasMarkedEntries()) {
+                throw $exception;
+            }
 
-        if ($response instanceof Responsable) {
-            $response = $response->toResponse($request);
+            // A title marked as another record may be used as more than text, such as in a route name.
+            Log::warning('The preview failed with the titles of other records marked, so it was rendered without. Add the model whose title is used as more than text to filament-preview.entries.excluded_models.', [
+                'exception' => $exception,
+            ]);
+
+            $preview->withoutEntries();
+            $this->discardCacheWrites();
+            $response = $this->render($request, $record);
         }
 
         // Records are loaded while rendering, so they are known only now.
@@ -72,6 +84,15 @@ class PreviewController extends Controller
         }
 
         return $response;
+    }
+
+    protected function render(Request $request, Model&Previewable $record): Response
+    {
+        /** @var RendersPreview $renderer */
+        $renderer = app($record::previewRenderer());
+        $response = $renderer->renderPreview($record);
+
+        return $response instanceof Responsable ? $response->toResponse($request) : $response;
     }
 
     /**
@@ -97,6 +118,18 @@ class PreviewController extends Controller
 
         // Resolved again from the new default when the renderer asks for it.
         app()->forgetInstance('cache.store');
+    }
+
+    /**
+     * Values cached by a failed render may hold markers.
+     */
+    protected function discardCacheWrites(): void
+    {
+        $store = Cache::store()->getStore();
+
+        if ($store instanceof PreviewCacheStore) {
+            $store->discardWrites();
+        }
     }
 
     /**

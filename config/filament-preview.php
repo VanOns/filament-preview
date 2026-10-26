@@ -95,5 +95,11 @@ return [
     'entries' => [
         'enabled' => env('FILAMENT_PREVIEW_ENTRIES', true),
         'title_attributes' => ['title', 'name'],
+
+        /*
+         * Models whose title the front-end uses as more than text, such as in
+         * a route name or as a key, which a marker would break.
+         */
+        'excluded_models' => [],
     ],
 ];

@@ -37,6 +37,11 @@ Like the [inline-editable fields](inline-editing.md#how-it-works), the title of 
 marker while the preview renders, and the front-end script removes it again, also from attributes such as the `alt`
 of an image. The marker is added to the loaded record
 only, never saved. Strip it with `stripPreviewMarkers()` or `PreviewMarker::strip()` where a title is used as
-something other than text.
+something other than text, or leave the model out with `entries.excluded_models` in the
+[configuration](../configuration.md#linked-records), for example when its name is part of a route name.
+
+When the preview fails to render with the titles marked, it is rendered again without them, so records can't be
+opened from it then, and a warning with the error is logged. Leave out the model whose title caused the error to
+fix it.
 
 To turn this off, set `entries.enabled`, or `FILAMENT_PREVIEW_ENTRIES`, to `false`.

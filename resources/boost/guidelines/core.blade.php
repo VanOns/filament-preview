@@ -70,6 +70,7 @@ $panel->plugin(FilamentPreviewPlugin::make());
 | `inline_editing.excluded_fields` | `slug`, `*url`, `*path`, `*link`, `*href`, `*email`, `*alt`, `meta_*`, `*_json`, `*icon` | Field names never editable inline; wildcards supported. |
 | `entries.enabled` | `true` | Other records in the preview open in their editor when clicked. Env: `FILAMENT_PREVIEW_ENTRIES`. |
 | `entries.title_attributes` | `['title', 'name']` | Fallback when the resource has no record title attribute. |
+| `entries.excluded_models` | `[]` | Models whose title is used as more than text, such as in a route name. A preview that fails with titles marked renders again without them and logs a warning. |
 
 Publish tags: `filament-preview-config`, `filament-preview-views`, `filament-preview-lang`.
 
