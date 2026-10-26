@@ -11,14 +11,14 @@
 
 /* data-preview-hover marks what a click would act on, which :hover can't tell for stretched links. */
 
-/* Another record, which opens in its own editor. */
+/* Another record, which opens in its own editor. Inside its edges, as cards are often in a slider that clips them. */
 :where([data-preview-entry]:not([data-preview-field])) {
     cursor: pointer;
-    outline-offset: 4px;
+    outline-offset: -3px;
 }
 
 :where([data-preview-entry]:not([data-preview-field])[data-preview-hover]) {
-    outline: 2px dotted var(--filament-preview-accent, #f59e0b);
+    outline: 3px dashed var(--filament-preview-accent, #f59e0b);
 }
 
 /* An image that opens the picker of its field. Images are often clipped, so the outline is inside. */
