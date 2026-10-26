@@ -22,6 +22,13 @@
         width: null,
         height: null,
         isResizing: false,
+        // A refresh loads the page in the other frame, which takes the place of the shown one once
+        // it has rendered, so the preview never shows a page that is still loading.
+        activeFrame: 'A',
+        isLoadingFrame: false,
+        swapTimeout: null,
+        // Whether the shown front-end reloads itself, such as with Inertia's router.reload().
+        softReload: false,
         // The toolbar of a rich text being edited in the preview: its buttons, the active ones,
         // the link at the caret and where the text is.
         formatButtons: null,
@@ -91,7 +98,18 @@
                     return;
                 }
 
-                if (event.source !== this.$refs.frame.contentWindow) {
+                if (event.data?.type === 'filament-preview:ready') {
+                    if (this.isLoadingFrame && event.source === this.loadingFrame().contentWindow) {
+                        this.softReload = Boolean(event.data.softReload);
+                        this.swapFrames();
+                    } else if (event.source === this.frame().contentWindow) {
+                        this.softReload = Boolean(event.data.softReload);
+                    }
+
+                    return;
+                }
+
+                if (event.source !== this.frame().contentWindow) {
                     return;
                 }
 
@@ -298,7 +316,7 @@
         },
 
         postToFrame(message) {
-            this.$refs.frame.contentWindow?.postMessage(message, window.location.origin);
+            this.frame().contentWindow?.postMessage(message, window.location.origin);
         },
 
         showFormatSeparator(index) {
@@ -313,7 +331,7 @@
                 return {};
             }
 
-            const frame = this.$refs.frame.getBoundingClientRect();
+            const frame = this.frame().getBoundingClientRect();
             const stage = this.$refs.stage.getBoundingClientRect();
             const { scale } = this.viewport();
             const height = this.$refs.format.offsetHeight;
@@ -338,21 +356,71 @@
             return this.$wire.{{ \VanOns\FilamentPreview\Support\PreviewPage::STORE_METHOD }}(this.token);
         },
 
-        // Shows the preview at a URL. The frame may have followed a link to another page,
-        // which a refresh message doesn't bring back.
+        frame() {
+            return this.$refs[`frame${this.activeFrame}`];
+        },
+
+        loadingFrame() {
+            return this.$refs[`frame${this.activeFrame === 'A' ? 'B' : 'A'}`];
+        },
+
+        // Shows the preview at a URL, by loading it in the other frame.
         show(url) {
-            const frame = this.$refs.frame;
+            const frame = this.frame();
+
+            if (! frame.getAttribute('src')) {
+                frame.setAttribute('src', url);
+
+                return;
+            }
+
             let path = null;
 
             try {
                 path = frame.contentWindow.location.pathname;
             } catch {}
 
-            if (path === new URL(url).pathname) {
+            // A front-end that reloads itself keeps doing so, unless it followed a link to
+            // another page, which that doesn't bring back.
+            if (this.softReload && path === new URL(url).pathname) {
                 frame.contentWindow.postMessage('filament-preview:refresh', window.location.origin);
-            } else {
-                frame.setAttribute('src', url);
+
+                return;
             }
+
+            clearTimeout(this.swapTimeout);
+            this.isLoadingFrame = true;
+            this.loadingFrame().setAttribute('src', url);
+        },
+
+        // A page without the preview's script never says it has rendered: show it shortly after
+        // it has loaded.
+        handleFrameLoad(frame) {
+            if (this.isLoadingFrame && this.$refs[`frame${frame}`] === this.loadingFrame()) {
+                clearTimeout(this.swapTimeout);
+                this.swapTimeout = setTimeout(() => this.swapFrames(), 1000);
+            }
+        },
+
+        swapFrames() {
+            clearTimeout(this.swapTimeout);
+
+            if (! this.isLoadingFrame) {
+                return;
+            }
+
+            const shown = this.frame();
+            const loaded = this.loadingFrame();
+
+            try {
+                loaded.contentWindow.scrollTo(shown.contentWindow.scrollX, shown.contentWindow.scrollY);
+            } catch {}
+
+            this.isLoadingFrame = false;
+            this.activeFrame = this.activeFrame === 'A' ? 'B' : 'A';
+
+            // Stops the page that is no longer shown, such as a video in it.
+            shown.setAttribute('src', 'about:blank');
         },
 
 
@@ -468,7 +536,7 @@
 
         highlightInPreview(path) {
             if (this.isOpen) {
-                this.$refs.frame.contentWindow?.postMessage({ type: 'filament-preview:highlight', path }, window.location.origin);
+                this.frame().contentWindow?.postMessage({ type: 'filament-preview:highlight', path }, window.location.origin);
             }
         },
 
@@ -761,12 +829,16 @@
 
             <div class="filament-preview-device" x-bind:style="deviceStyle()">
                 <div class="filament-preview-device-screen">
-                    <iframe
-                        x-ref="frame"
-                        title="{{ __('filament-preview::preview.frame_title') }}"
-                        class="filament-preview-panel-frame"
-                        x-bind:style="frameStyle()"
-                    ></iframe>
+                    @foreach (['A', 'B'] as $frame)
+                        <iframe
+                            x-ref="frame{{ $frame }}"
+                            title="{{ __('filament-preview::preview.frame_title') }}"
+                            class="filament-preview-panel-frame"
+                            x-bind:class="{ 'filament-preview-panel-frame-loading': activeFrame !== '{{ $frame }}' }"
+                            x-bind:style="frameStyle()"
+                            x-on:load="handleFrameLoad('{{ $frame }}')"
+                        ></iframe>
+                    @endforeach
                 </div>
 
                 @foreach (['x', 'y', 'xy'] as $axis)

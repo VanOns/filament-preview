@@ -89,6 +89,8 @@ const readFieldsFromDocument = () => {
 
 const postToEditor = (message) => window.parent.postMessage(message, window.location.origin)
 
+const reloadPage = () => window.location.reload()
+
 // Command on macOS, Control elsewhere, like Filament's own key bindings.
 const isMac = /mac|iphone|ipad/i.test(navigator.userAgentData?.platform ?? navigator.platform)
 
@@ -252,13 +254,11 @@ const placeCaretAt = (textNode, x, y) => {
  * @param {() => PreviewFields} [options.getFields] Returns the current inline-editable fields.
  *     Defaults to reading the <x-filament-preview::fields /> Blade component.
  * @param {() => void} [options.reload] Re-renders the preview after the form changed.
- *     Defaults to a full page reload; Inertia apps pass router.reload.
+ *     By default the editor loads the page again next to this one and swaps them once it has
+ *     rendered; Inertia apps can pass router.reload instead.
  * @returns {{ destroy: () => void }}
  */
-export function createInlineEditor({
-    getFields = readFieldsFromDocument,
-    reload = () => window.location.reload(),
-} = {}) {
+export function createInlineEditor({ getFields = readFieldsFromDocument, reload = reloadPage } = {}) {
     // One editor per page: the one the package adds to the preview makes way for the front-end's own.
     window.filamentPreviewInlineEditor?.destroy()
 
@@ -835,6 +835,34 @@ export function createInlineEditor({
     }
 
     window.filamentPreviewInlineEditor = editor
+
+    // Tells the editor once the page has rendered: it has text and has stopped changing, also
+    // after a client-side app rendered it. A refresh then shows it in place of the previous page.
+    const startedAt = Date.now()
+    let changedAt = startedAt
+    const renderWatcher = new MutationObserver(() => (changedAt = Date.now()))
+
+    renderWatcher.observe(document.documentElement, { childList: true, characterData: true, subtree: true })
+
+    const announceReady = () => {
+        const isRendered =
+            document.readyState === 'complete' && document.body?.innerText.trim() !== '' && Date.now() - changedAt > 150
+
+        if (!isRendered && Date.now() - startedAt < 3000) {
+            setTimeout(announceReady, 50)
+
+            return
+        }
+
+        renderWatcher.disconnect()
+
+        // An editor the front-end started itself takes over, and says so itself.
+        if (window.filamentPreviewInlineEditor === editor) {
+            postToEditor({ type: 'filament-preview:ready', softReload: reload !== reloadPage })
+        }
+    }
+
+    announceReady()
 
     return editor
 }

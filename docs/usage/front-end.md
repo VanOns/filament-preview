@@ -2,7 +2,8 @@
 
 The preview works without any front-end changes: your renderer is called with the unsaved model, and the package adds
 the [inline editor](inline-editing.md) and the inline-editable fields to the HTML it returns. After each change the
-editor reloads the page, keeping its scroll position.
+page is loaded again behind the one that is shown, and takes its place at the same scroll position once it has
+rendered, so the preview doesn't flash while it updates.
 
 With a [CSP](https://laravel.com/docs/vite#content-security-policy-csp-nonce), the added script uses the nonce of
 `Vite::useCspNonce()`.
