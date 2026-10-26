@@ -15,31 +15,29 @@ const CSS = `
 
 /* data-preview-hover marks what a click would act on, which :hover can't tell for stretched links. */
 
-/* Another record, which opens in its own editor. Inside its edges, as cards are often in a slider that clips them. */
+/* Another record, which opens in its own editor. */
 :where([data-preview-entry]:not([data-preview-field])) {
     cursor: pointer;
-    outline-offset: -3px;
 }
 
-:where([data-preview-entry]:not([data-preview-field])[data-preview-hover]) {
-    outline: 3px dashed var(--filament-preview-accent, #f59e0b);
-}
-
-/* An image that opens the picker of its field. Images are often clipped, so the outline is inside. */
+/* An image that opens the picker of its field. */
 :where(img[data-preview-image]) {
     cursor: pointer;
-    outline-offset: -3px;
-}
-
-:where(img[data-preview-image][data-preview-hover]) {
-    outline: 3px dashed var(--filament-preview-accent, #f59e0b);
 }
 
 /* A block of the page, such as an item of a content builder, which opens in the form. */
 :where([data-preview-block][data-preview-hover]) {
-    outline: 2px dashed var(--filament-preview-accent, #f59e0b);
-    outline-offset: -2px;
     cursor: pointer;
+}
+
+/* Outlines a record, image or block under the pointer. A layer on top of the page, as what is
+   in a card can cover an outline of the card itself, and a slider can clip one around it. */
+div[data-preview-hover-outline] {
+    position: fixed;
+    z-index: 2147483646;
+    box-sizing: border-box;
+    border: 3px dashed var(--filament-preview-accent, #f59e0b);
+    pointer-events: none;
 }
 
 div[data-preview-block-name] {

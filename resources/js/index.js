@@ -518,7 +518,75 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
     const blockLabel = document.createElement('div')
     blockLabel.dataset.previewBlockName = ''
 
-    const showBlockLabel = () => {
+    const hoverOutline = document.createElement('div')
+    hoverOutline.dataset.previewHoverOutline = ''
+
+    // The part of an element that is shown, within the elements around it that clip it, such as a slider.
+    const shownRect = (element) => {
+        let { top, right, bottom, left } = element.getBoundingClientRect()
+
+        for (let parent = element.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+            const { overflowX, overflowY } = getComputedStyle(parent)
+
+            if (overflowX === 'visible' && overflowY === 'visible') continue
+
+            const clip = parent.getBoundingClientRect()
+
+            if (overflowX !== 'visible') [left, right] = [Math.max(left, clip.left), Math.min(right, clip.right)]
+            if (overflowY !== 'visible') [top, bottom] = [Math.max(top, clip.top), Math.min(bottom, clip.bottom)]
+        }
+
+        return { top, left, width: Math.max(right - left, 0), height: Math.max(bottom - top, 0) }
+    }
+
+    // The rounding of an element's corners, or else of the elements in its corners, such as the
+    // image at the top and the text at the bottom of a card in a link.
+    const radiusOf = (element) => {
+        const style = getComputedStyle(element)
+
+        if (parseFloat(style.borderRadius)) return style.borderRadius
+
+        const box = element.getBoundingClientRect()
+        const children = [...element.children].map((child) => [child.getBoundingClientRect(), getComputedStyle(child)])
+        const near = (a, b) => Math.abs(a - b) < 2
+        const corner = (vertical, horizontal, property) => {
+            const [, childStyle] =
+                children.find(
+                    ([rect]) => near(rect[vertical], box[vertical]) && near(rect[horizontal], box[horizontal]),
+                ) ?? []
+
+            return childStyle?.[property] ?? '0px'
+        }
+
+        return [
+            corner('top', 'left', 'borderTopLeftRadius'),
+            corner('top', 'right', 'borderTopRightRadius'),
+            corner('bottom', 'right', 'borderBottomRightRadius'),
+            corner('bottom', 'left', 'borderBottomLeftRadius'),
+        ].join(' ')
+    }
+
+    // A frame around a record, image or block under the pointer; text has an outline of its own.
+    const showHoverOutline = () => {
+        if (!hoveredElement || hoveredElement.matches('[data-preview-field]')) {
+            hoverOutline.remove()
+
+            return
+        }
+
+        const { top, left, width, height } = shownRect(hoveredElement)
+
+        hoverOutline.style.top = `${top}px`
+        hoverOutline.style.left = `${left}px`
+        hoverOutline.style.width = `${width}px`
+        hoverOutline.style.height = `${height}px`
+        hoverOutline.style.borderRadius = radiusOf(hoveredElement)
+        document.body.append(hoverOutline)
+    }
+
+    const showHoverMarks = () => {
+        showHoverOutline()
+
         const block = hoveredElement?.closest('[data-preview-block]')
 
         if (!block || hoveredElement !== block || !block.dataset.previewBlockLabel) {
@@ -607,7 +675,7 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
         hoveredElement?.removeAttribute('data-preview-hover')
         hoveredElement = element
         element?.setAttribute('data-preview-hover', '')
-        showBlockLabel()
+        showHoverMarks()
     }
 
     // Outlines what a click would edit or open. CSS :hover can't tell: a link that covers its
@@ -1069,7 +1137,7 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
     window.addEventListener('message', handleMessage)
     document.addEventListener('selectionchange', scheduleFormatState)
     window.addEventListener('scroll', scheduleFormatState, { passive: true })
-    window.addEventListener('scroll', showBlockLabel, { passive: true })
+    window.addEventListener('scroll', showHoverMarks, { passive: true })
 
     const editor = {
         destroy() {
@@ -1086,8 +1154,9 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
             window.removeEventListener('message', handleMessage)
             document.removeEventListener('selectionchange', scheduleFormatState)
             window.removeEventListener('scroll', scheduleFormatState)
-            window.removeEventListener('scroll', showBlockLabel)
+            window.removeEventListener('scroll', showHoverMarks)
             blockLabel.remove()
+            hoverOutline.remove()
         },
     }
 
