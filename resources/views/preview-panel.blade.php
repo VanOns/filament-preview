@@ -603,15 +603,15 @@
             (image ?? picker)?.click();
         },
 
-        // The deepest repeater or builder item of a path that is on the page. Its wire:key
-        // holds the repeater name and item key, e.g. `….blocks.record-115.…`.
+        // The deepest repeater or builder item of a path that is on the page. Its wire:key ends
+        // in its state path within the form, e.g. `….content.{uuid}.data.buttons.{uuid}.item`.
         findClosestItem(path) {
-            const segments = path.split('.');
+            const segments = path.split('.').slice(1);
             const items = [...this.$wire.$el.querySelectorAll('.fi-fo-repeater-item, .fi-fo-builder-item')];
 
-            for (let index = segments.length - 1; index > 0; index--) {
-                const key = `.${segments[index - 1]}.${segments[index]}.`;
-                const item = items.find((item) => item.getAttribute('wire:key')?.includes(key));
+            for (let length = segments.length - 1; length > 0; length--) {
+                const suffix = `.${segments.slice(0, length).join('.')}.item`;
+                const item = items.find((item) => item.getAttribute('wire:key')?.endsWith(suffix));
 
                 if (item) {
                     return item;
@@ -624,9 +624,8 @@
         // Opens the item of a builder in the form, such as a block clicked in the preview, and
         // points it out.
         revealBlock(path) {
-            const [itemKey, builderName] = path.split('.').reverse();
-            const item = [...this.$wire.$el.querySelectorAll('.fi-fo-builder-item, .fi-fo-repeater-item')]
-                .find((item) => item.getAttribute('wire:key')?.includes(`.${builderName}.${itemKey}.`));
+            // The fields of a builder item are in its `data`.
+            const item = this.findClosestItem(`${path}.data.field`);
 
             if (! item) {
                 return;
@@ -665,8 +664,8 @@
             let field = this.findField(path);
             let openedItem = null;
 
-            // A collapsed item only loads its fields once it is opened, so open the deepest
-            // item that is on the page and wait, one level at a time.
+            // A collapsed item only loads its fields once it is open and on screen, so open the
+            // deepest item that is on the page, bring it into view and wait, one level at a time.
             while (! field) {
                 const item = this.findClosestItem(path);
 
@@ -676,7 +675,9 @@
 
                 openedItem = item;
                 this.expandAround(item);
-                await this.waitUntil(() => this.findField(path) || this.findClosestItem(path) !== item);
+                await this.$nextTick();
+                item.scrollIntoView({ block: 'nearest' });
+                await this.waitUntil(() => this.findField(path) || this.findClosestItem(path) !== item, 5000);
                 field = this.findField(path);
             }
 

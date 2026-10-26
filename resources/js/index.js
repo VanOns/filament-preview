@@ -361,10 +361,12 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
     const highlight = (path) => {
         highlightedPath = path
 
-        const [first] = applyHighlight()
+        // The first copy that is shown, such as not the one for small screens, scrolled into view
+        // unless all of it is in view already.
+        const first = applyHighlight().find((element) => element.getClientRects().length > 0)
         const rect = first?.getBoundingClientRect()
 
-        if (rect && (rect.bottom < 0 || rect.top > window.innerHeight)) {
+        if (rect && (rect.top < 0 || rect.bottom > window.innerHeight)) {
             first.scrollIntoView({ block: 'center', behavior: 'smooth' })
         }
     }
