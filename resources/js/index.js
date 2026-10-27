@@ -355,6 +355,9 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
     /** @type {string | null} State path of the field that has focus in the form. */
     let highlightedPath = null
 
+    // Whether to scroll to that field once the page shows it, such as a field of a block that was just added.
+    let isScrollPending = false
+
     // Outlines the texts of the field that has focus in the form only, and returns them.
     const applyHighlight = () => {
         const fields = getFields() ?? {}
@@ -383,6 +386,8 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
         // unless all of it is in view already.
         const first = applyHighlight().find((element) => element.getClientRects().length > 0)
         const rect = shouldScroll ? first?.getBoundingClientRect() : null
+
+        isScrollPending = shouldScroll && !first
 
         if (rect && (rect.top < 0 || rect.bottom > window.innerHeight)) {
             first.scrollIntoView({ block: 'center', behavior: 'smooth' })
@@ -470,7 +475,7 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
         if (!activeEdit) markBlocks()
 
         // Text the front-end rendered again has lost its outline.
-        if (highlightedPath) applyHighlight()
+        if (highlightedPath) isScrollPending ? highlight(highlightedPath) : applyHighlight()
     }
 
     // Per block, such as a content builder item: the largest element around its texts that holds

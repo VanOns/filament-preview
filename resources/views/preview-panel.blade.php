@@ -32,6 +32,8 @@
         activeFrame: 'A',
         isLoadingFrame: false,
         swapTimeout: null,
+        // A refresh asked for while the other frame loads, which loads once that one has rendered.
+        pendingUrl: null,
         // Whether the shown front-end reloads itself, such as with Inertia's router.reload().
         softReload: false,
         // The toolbar of a rich text being edited in the preview: its buttons, the active ones,
@@ -401,6 +403,13 @@
                 return;
             }
 
+            // The page it replaces would still say it has rendered, and take the place of the shown one.
+            if (this.isLoadingFrame) {
+                this.pendingUrl = url;
+
+                return;
+            }
+
             let path = null;
 
             try {
@@ -423,7 +432,15 @@
         // A page without the preview's script never says it has rendered: show it shortly after
         // it has loaded.
         handleFrameLoad(frame) {
-            if (this.isLoadingFrame && this.$refs[`frame${frame}`] === this.loadingFrame()) {
+            const loaded = this.$refs[`frame${frame}`];
+            let url = null;
+
+            try {
+                url = loaded.contentWindow.location.href;
+            } catch {}
+
+            // Not the blank page the frame was emptied with, which can load after the next page started to.
+            if (this.isLoadingFrame && loaded === this.loadingFrame() && url !== 'about:blank') {
                 clearTimeout(this.swapTimeout);
                 this.swapTimeout = setTimeout(() => this.swapFrames(), 1000);
             }
@@ -438,10 +455,12 @@
 
             const shown = this.frame();
             const loaded = this.loadingFrame();
+            let wasHighlighted = false;
 
             try {
                 // Instant, also on a page that scrolls smoothly.
                 loaded.contentWindow.scrollTo({ left: shown.contentWindow.scrollX, top: shown.contentWindow.scrollY, behavior: 'instant' });
+                wasHighlighted = Boolean(shown.contentDocument.querySelector('[data-preview-active]'));
             } catch {}
 
             this.isLoadingFrame = false;
@@ -450,14 +469,23 @@
             // Stops the page that is no longer shown, such as a video in it.
             shown.setAttribute('src', 'about:blank');
 
+            // Scrolled to when the previous page didn't show it yet, such as a field of a block that was just added.
             if (this.highlightedPath) {
-                this.postToFrame({ type: 'filament-preview:highlight', path: this.highlightedPath, scroll: false });
+                this.postToFrame({ type: 'filament-preview:highlight', path: this.highlightedPath, scroll: ! wasHighlighted });
+            }
+
+            if (this.pendingUrl) {
+                const url = this.pendingUrl;
+
+                this.pendingUrl = null;
+                this.show(url);
             }
         },
 
         // Drops the page loading in the other frame.
         stopLoading() {
             clearTimeout(this.swapTimeout);
+            this.pendingUrl = null;
 
             if (this.isLoadingFrame) {
                 this.isLoadingFrame = false;
