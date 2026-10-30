@@ -260,6 +260,39 @@ html.filament-preview-open form#form > .fi-sc:last-child {
     width: 16rem;
 }
 
+/* The blocks to choose from for an item added in the preview, next to its button. */
+.filament-preview-picker {
+    position: absolute;
+    z-index: 2;
+    width: 16rem;
+    max-height: 20rem;
+    overflow-y: auto;
+    border-radius: 0.5rem;
+    background-color: white;
+    box-shadow:
+        0 0 0 1px color-mix(in oklab, var(--gray-950) 10%, transparent),
+        0 10px 15px -3px rgb(0 0 0 / 0.1),
+        0 4px 6px -4px rgb(0 0 0 / 0.1);
+}
+
+.filament-preview-picker-heading {
+    padding: 0.625rem 0.75rem 0.25rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--gray-500);
+}
+
+.filament-preview-picker-block {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.filament-preview-picker-icon {
+    display: contents;
+    color: var(--gray-400);
+}
+
 /* A narrow preview keeps everything on one line: close shows its icon only. */
 @container (max-width: 40rem) {
     .filament-preview-toolbar {
@@ -352,6 +385,21 @@ html.dark.filament-preview-open form#form > .fi-sc:last-child,
     box-shadow:
         0 0 0 1px color-mix(in oklab, white 10%, transparent),
         0 10px 15px -3px rgb(0 0 0 / 0.3);
+}
+
+.dark .filament-preview-picker {
+    background-color: var(--gray-900);
+    box-shadow:
+        0 0 0 1px color-mix(in oklab, white 10%, transparent),
+        0 10px 15px -3px rgb(0 0 0 / 0.3);
+}
+
+.dark .filament-preview-picker-heading {
+    color: var(--gray-400);
+}
+
+.dark .filament-preview-picker-icon {
+    color: var(--gray-500);
 }
 
 .dark .filament-preview-handle {

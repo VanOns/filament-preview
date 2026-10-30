@@ -15,6 +15,8 @@ updated as they type, and can edit text by clicking it in the preview, all befor
   straight into the form
 - **Buttons and links** — click a button to edit its text, URL and other settings together
 - **Images** — click an image in the preview to pick another one in the attachment library
+- **Blocks and items** — add a block or repeater item before or after one in the preview, and click one to open it in
+  the form
 - **Linked records** — click another record shown in the preview, such as an article in an overview, to edit it in an
   overlay
 - **Relations** — relationship repeaters and relationship selects are applied to the previewed model

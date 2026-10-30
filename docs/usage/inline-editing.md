@@ -89,11 +89,24 @@ fields that belong together are found by name:
 
 Other text inside a link, such as a card description, is still edited in place.
 
-## Blocks
+## Blocks and items
 
-The items of a builder, such as the content blocks of a page, are outlined with their name when you point at them in
-the preview, away from their texts and images. Clicking a block opens it in the form: its item scrolls into view, opens
-and is outlined for a moment. A block is recognised by its texts, so a block without any text can't be clicked.
+The items of builders and repeaters, such as the content blocks of a page and the questions in a FAQ block, are
+outlined with their name when you point at them in the preview, away from their texts and images. Clicking one opens it
+in the form: its item scrolls into view, opens and is outlined for a moment. An item is recognised by its texts, so an
+item without any text can't be clicked.
+
+### Adding items
+
+Pointing at an item also shows a **+** on its top and bottom edge, or on its left and right edge when the items are next
+to each other, such as cards in a row. Clicking it adds an item before or after that one; in a builder with more than
+one block you pick the block first. A modal asks for the fields of the new item, with their validation, so the preview
+has something to show: **Add** puts the item in the form, opens it there and scrolls the preview to it. Inside an item
+that holds items of its own, the **+** adds to the innermost one: point at the rest of the block to add a block.
+
+An item is added like the add button of its builder or repeater adds one, with the same limits, such as `addable()`,
+`maxItems()` and the `maxItems()` of a block, and the blocks the builder offers at that moment. A block without fields is
+added right away. A builder or repeater without items has nothing to point at, so its first item is added in the form.
 
 ## Images
 

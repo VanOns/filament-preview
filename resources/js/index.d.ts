@@ -11,10 +11,20 @@ export interface PreviewField {
     document?: boolean
     /** For rich text: the buttons of its rich editor's toolbar the preview can apply. */
     toolbar?: string[]
-    /** The state path of the block, such as an item of a content builder, the field belongs to. */
-    block?: string
-    /** The label of that block, as the builder shows it. */
-    blockLabel?: string
+    /** The builder and repeater items the field belongs to, such as a block of a page, outermost first. */
+    items?: PreviewItem[]
+}
+
+/** An item of a builder or repeater in the form. */
+export interface PreviewItem {
+    /** Livewire state path of the item, for example `data.content.{uuid}`. */
+    path: string
+    /** Its label, as the builder or repeater shows it. Empty when it has none. */
+    label: string
+    /** Whether items can be added next to it. */
+    addable: boolean
+    /** The label of the add button of its builder or repeater. */
+    addLabel: string
 }
 
 /** The inline-editable fields of the current preview: text fields by marker id, images by file path. */

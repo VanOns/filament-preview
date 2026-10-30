@@ -52,9 +52,9 @@ class PreviewState
     protected array $markedIds = [];
 
     /**
-     * @var array<string, string>|null
+     * @var array<string, array{path: string, label: string, addable: bool, addLabel: string}>|null
      */
-    protected ?array $blocks = null;
+    protected ?array $items = null;
 
     /**
      * @param  (Closure(Field): bool)|null  $isInlineEditable  Decides per field whether it can be edited inline.
@@ -167,7 +167,7 @@ class PreviewState
                 },
                 ...(static::linkFields($allFields, $field) === [] ? [] : ['link' => true]),
                 ...($field instanceof RichEditor ? ['toolbar' => static::richToolbar($field)] : []),
-                ...$this->blockOf((string) $statePath),
+                ...$this->itemsOf((string) $statePath),
             ];
         }
 
@@ -256,7 +256,7 @@ class PreviewState
                         'path' => $field->getStatePath(),
                         'type' => 'image',
                         'attachment' => data_get($attachment, 'id'),
-                        ...$this->blockOf((string) $field->getStatePath()),
+                        ...$this->itemsOf((string) $field->getStatePath()),
                     ];
                 }
             }
@@ -266,60 +266,79 @@ class PreviewState
     }
 
     /**
-     * The items of the builders in the form, such as the blocks of a page, with their label,
-     * keyed by state path. Only the outermost: a block in a block belongs to the outer one.
+     * The items of the builders and repeaters in the form, such as the blocks of a page and the
+     * questions of a FAQ, keyed by state path, outermost first.
      *
-     * @return array<string, string>
+     * @return array<string, array{path: string, label: string, addable: bool, addLabel: string}>
      */
-    public function blocks(): array
+    public function items(): array
     {
-        if ($this->blocks !== null) {
-            return $this->blocks;
+        if ($this->items !== null) {
+            return $this->items;
         }
 
-        $builders = array_filter(
+        $containers = array_filter(
             $this->form->getFlatComponents(withActions: false, withHidden: true),
-            fn (Component $component): bool => $component instanceof Builder,
+            fn (Component $component): bool => $component instanceof Builder || $component instanceof Repeater,
         );
 
-        usort($builders, fn (Builder $a, Builder $b): int => substr_count((string) $a->getStatePath(), '.') <=> substr_count((string) $b->getStatePath(), '.'));
+        usort($containers, fn (Builder|Repeater $a, Builder|Repeater $b): int => substr_count((string) $a->getStatePath(), '.') <=> substr_count((string) $b->getStatePath(), '.'));
 
-        $blocks = [];
+        $items = [];
 
-        foreach ($builders as $builder) {
-            $path = (string) $builder->getStatePath();
-            $items = data_get($this->form->getLivewire(), $path);
+        foreach ($containers as $container) {
+            $path = (string) $container->getStatePath();
+            $state = data_get($this->form->getLivewire(), $path);
 
-            if (! is_array($items) || Arr::first(array_keys($blocks), fn (string $block): bool => str_starts_with($path, "{$block}.")) !== null) {
+            if (! is_array($state)) {
                 continue;
             }
 
-            foreach (array_keys($items) as $index => $key) {
-                $item = $items[$key];
-                $block = is_array($item) ? $builder->getBlock((string) ($item['type'] ?? '')) : null;
-                $label = $block ? rescue(fn () => $block->getLabel($item['data'] ?? [], (string) $key, $index), $block->getName(), report: false) : null;
+            $isAddable = $container->isAddable()
+                && ! $container->isHidden()
+                && ($container instanceof Repeater || $container->getBlockPickerBlocks() !== []);
 
-                $blocks["{$path}.{$key}"] = strip_tags($label instanceof Htmlable ? $label->toHtml() : (string) $label);
+            foreach (array_keys($state) as $index => $key) {
+                $items["{$path}.{$key}"] = [
+                    'path' => "{$path}.{$key}",
+                    'label' => $this->itemLabel($container, $state[$key], (string) $key, $index),
+                    'addable' => $isAddable,
+                    'addLabel' => $container->getAddActionLabel(),
+                ];
             }
         }
 
-        return $this->blocks = $blocks;
+        return $this->items = $items;
     }
 
     /**
-     * The block a field belongs to, see {@see blocks()}.
-     *
-     * @return array{block?: string, blockLabel?: string}
+     * The label of an item as its builder or repeater shows it, empty when it has none.
      */
-    protected function blockOf(string $statePath): array
+    protected function itemLabel(Builder|Repeater $container, mixed $item, string $key, int $index): string
     {
-        foreach ($this->blocks() as $block => $label) {
-            if (str_starts_with($statePath, "{$block}.")) {
-                return ['block' => $block, 'blockLabel' => $label];
-            }
+        if ($container instanceof Builder) {
+            $block = is_array($item) ? $container->getBlock((string) ($item['type'] ?? '')) : null;
+            $label = $block ? rescue(fn () => $block->getLabel($item['data'] ?? [], $key, $index), $block->getName(), report: false) : null;
+        } else {
+            $label = rescue(fn () => $container->getItemLabel($key, $index), report: false);
         }
 
-        return [];
+        return strip_tags($label instanceof Htmlable ? $label->toHtml() : (string) $label);
+    }
+
+    /**
+     * The items a field belongs to, outermost first, see {@see items()}.
+     *
+     * @return array{items?: list<array{path: string, label: string, addable: bool, addLabel: string}>}
+     */
+    protected function itemsOf(string $statePath): array
+    {
+        $items = array_values(array_filter(
+            $this->items(),
+            fn (array $item): bool => str_starts_with($statePath, "{$item['path']}."),
+        ));
+
+        return $items === [] ? [] : ['items' => $items];
     }
 
     /**
@@ -491,7 +510,8 @@ class PreviewState
 
         foreach (explode('.', $statePath) as $segment) {
             $isRepeaterItem = is_array($raw) && ! array_is_list($raw) && is_array($preview) && array_is_list($preview);
-            $position = $isRepeaterItem ? array_search($segment, array_keys($raw), true) : false;
+            // PHP turns numeric keys into integers, while the path holds strings.
+            $position = $isRepeaterItem ? array_search($segment, array_map('strval', array_keys($raw)), true) : false;
             $previewSegment = $position === false ? $segment : $position;
 
             $segments[] = $previewSegment;

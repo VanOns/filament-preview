@@ -21,13 +21,14 @@ const CSS = `
         cursor: pointer;
     }
 
-    /* A block of the page, such as an item of a content builder, which opens in the form. */
-    [data-preview-block][data-preview-hover] {
+    /* An item of a builder or repeater, such as a block of the page, which opens in the form. */
+    [data-preview-item][data-preview-hover] {
         cursor: pointer;
     }
 
-    /* The text of the field that has focus in the form. */
-    [data-preview-active] {
+    /* The text of the field that has focus in the form, and an item that was just added. */
+    [data-preview-active],
+    [data-preview-added] {
         outline: 2px solid var(--filament-preview-accent, #f59e0b);
         outline-offset: 4px;
     }
@@ -42,7 +43,7 @@ const CSS = `
 
 /* The preview's own elements, outside the layer so the site's resets don't reach them. */
 
-/* Outlines a record, image or block under the pointer. A layer on top of the page, as what is
+/* Outlines a record, image or item under the pointer. A layer on top of the page, as what is
    in a card can cover an outline of the card itself, and a slider can clip one around it. */
 div[data-preview-hover-outline] {
     position: fixed;
@@ -52,7 +53,7 @@ div[data-preview-hover-outline] {
     pointer-events: none;
 }
 
-div[data-preview-block-name] {
+div[data-preview-item-name] {
     position: fixed;
     z-index: 2147483647;
     padding: 0.125rem 0.5rem;
@@ -60,6 +61,44 @@ div[data-preview-block-name] {
     background: var(--filament-preview-accent, #f59e0b);
     color: #fff;
     font: 500 12px/1.5 ui-sans-serif, system-ui, sans-serif;
+    pointer-events: none;
+}
+
+/* Adds an item before or after the one under the pointer, centred on its edge. */
+div[data-preview-insert] {
+    position: fixed;
+    z-index: 2147483647;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 24px;
+    height: 24px;
+    margin: -12px 0 0 -12px;
+    padding: 0;
+    border: 2px solid #fff;
+    border-radius: 9999px;
+    background: var(--filament-preview-accent, #f59e0b);
+    color: #fff;
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+    cursor: pointer;
+    transition: transform 75ms;
+}
+
+div[data-preview-insert]:hover {
+    transform: scale(1.15);
+}
+
+div[data-preview-insert] svg {
+    display: block;
+    width: 16px;
+    height: 16px;
+}
+
+div[data-preview-insert-line] {
+    position: fixed;
+    z-index: 2147483646;
+    background: var(--filament-preview-accent, #f59e0b);
     pointer-events: none;
 }
 `

@@ -64,8 +64,8 @@ class FilamentPreviewServiceProvider extends ServiceProvider
     }
 
     /**
-     * Previewable pages get their preview methods and link action from here,
-     * so they don't need a trait.
+     * Previewable pages get their preview methods and actions from here, so
+     * they don't need a trait.
      */
     protected function registerLivewireHooks(): void
     {
@@ -73,20 +73,29 @@ class FilamentPreviewServiceProvider extends ServiceProvider
         before('hydrate', function (object $component): void {
             if (PreviewPage::supports($component)) {
                 $component->cacheAction(PreviewPage::linkAction());
+                $component->cacheAction(PreviewPage::addItemAction());
             }
         });
 
         on('call', function (object $component, string $method, array $params, $componentContext, callable $returnEarly): void {
-            if (! in_array($method, [PreviewPage::STORE_METHOD, PreviewPage::ENTRY_METHOD], true) || ! PreviewPage::supports($component)) {
+            $methods = [PreviewPage::STORE_METHOD, PreviewPage::ENTRY_METHOD, PreviewPage::ADD_OPTIONS_METHOD];
+
+            if (! in_array($method, $methods, true) || ! PreviewPage::supports($component)) {
+                return;
+            }
+
+            // Nothing on the page changes, so don't render the form again.
+            $component->skipRender();
+
+            if ($method === PreviewPage::ADD_OPTIONS_METHOD) {
+                $returnEarly(PreviewPage::addOptions($component, (string) ($params[0] ?? '')));
+
                 return;
             }
 
             $token = $params[0] ?? null;
 
             abort_unless(is_string($token) && preg_match('/^[A-Za-z0-9]{32,64}$/', $token), 400);
-
-            // Nothing on the page changes, so don't render the form again.
-            $component->skipRender();
 
             $returnEarly($method === PreviewPage::STORE_METHOD
                 ? PreviewPage::store($component, $token)

@@ -117,6 +117,10 @@ const DOCUMENT_BLOCKS = 'h1, h2, h3, h4, h5, h6, blockquote, pre, ul, ol'
 // URLs that would run script when the link is followed.
 const SCRIPT_URL = /^\s*(javascript|data|vbscript):/i
 
+// The icon of the buttons that add an item, Heroicons' mini plus.
+const PLUS_ICON =
+    '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M10.75 4.75a.75.75 0 0 0-1.5 0v4.5h-4.5a.75.75 0 0 0 0 1.5h4.5v4.5a.75.75 0 0 0 1.5 0v-4.5h4.5a.75.75 0 0 0 0-1.5h-4.5v-4.5Z"/></svg>'
+
 // Attributes that can hold a marked value but can't be clicked.
 const TEXT_ATTRIBUTES = ['alt', 'title', 'aria-label', 'placeholder']
 
@@ -358,6 +362,9 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
     // Whether to scroll to that field once the page shows it, such as a field of a block that was just added.
     let isScrollPending = false
 
+    /** @type {string | null} State path of an item added in the editor, scrolled to once the page shows it. */
+    let pendingItemPath = null
+
     // Outlines the texts of the field that has focus in the form only, and returns them.
     const applyHighlight = () => {
         const fields = getFields() ?? {}
@@ -471,71 +478,133 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
 
         markImages()
 
-        // The texts of a block being edited don't move to another block.
-        if (!activeEdit) markBlocks()
+        // The texts of an item being edited don't move to another item.
+        if (!activeEdit) markItems()
 
         // Text the front-end rendered again has lost its outline.
         if (highlightedPath) isScrollPending ? highlight(highlightedPath) : applyHighlight()
+
+        showPendingItem()
     }
 
-    // Per block, such as a content builder item: the largest element around its texts that holds
-    // no other text. Images don't count, as several blocks can show the same file.
-    const markBlocks = () => {
+    // Scrolls to an item added in the editor and points it out, once the page shows it.
+    const showPendingItem = () => {
+        const item = pendingItemPath && document.querySelector(`[data-preview-item="${CSS.escape(pendingItemPath)}"]`)
+
+        if (!item) return
+
+        pendingItemPath = null
+        item.scrollIntoView({
+            block: item.getBoundingClientRect().height < window.innerHeight ? 'center' : 'start',
+            behavior: 'smooth',
+        })
+        item.setAttribute('data-preview-added', '')
+        setTimeout(() => item.removeAttribute('data-preview-added'), 1500)
+        postToEditor({ type: 'filament-preview:item-shown', path: item.dataset.previewItem })
+    }
+
+    /** @type {Map<string, import('./index.d.ts').PreviewItem>} The items marked on the page, by state path. */
+    let itemsByPath = new Map()
+
+    // Per item of a builder or repeater, such as a block of a page or a question in it: the largest
+    // element around its texts that holds no other text, within the element of the item around it.
+    // Images don't count, as several items can show the same file.
+    const markItems = () => {
         const fields = getFields() ?? {}
-        const blockOfElement = new Map()
-        const blocks = new Map()
-
-        const add = (element, field) => {
-            if (!field) return
-
-            blockOfElement.set(element, field.block ?? null)
-
-            if (!field.block) return
-
-            if (!blocks.has(field.block)) blocks.set(field.block, { label: field.blockLabel ?? '', elements: [] })
-
-            blocks.get(field.block).elements.push(element)
-        }
+        const marked = []
+        const items = new Map()
 
         document.querySelectorAll('[data-preview-fields]').forEach((element) => {
-            element.dataset.previewFields.split(' ').forEach((id) => add(element, fields[id]))
+            const paths = new Set()
+            let isKnown = false
+
+            element.dataset.previewFields.split(' ').forEach((id) => {
+                if (!fields[id]) return
+
+                isKnown = true
+
+                const chain = fields[id].items ?? []
+
+                chain.forEach((item, depth) => {
+                    paths.add(item.path)
+
+                    if (!items.has(item.path)) {
+                        items.set(item.path, { ...item, depth, parent: chain[depth - 1]?.path ?? null, elements: [] })
+                    }
+
+                    items.get(item.path).elements.push(element)
+                })
+            })
+
+            if (isKnown) marked.push({ element, paths })
         })
 
-        const holdsOther = (element, block) =>
-            [...blockOfElement].some(([marked, markedBlock]) => markedBlock !== block && element.contains(marked))
+        const holdsOther = (element, path) =>
+            marked.some((other) => !other.paths.has(path) && element.contains(other.element))
 
         const regions = new Map()
+        const regionOfPath = new Map()
 
-        blocks.forEach(({ label, elements }, block) => {
-            let region = commonAncestor(elements)
+        // Outermost first, so an item in an item gets an element inside that of the outer one.
+        ;[...items.values()]
+            .sort((a, b) => a.depth - b.depth)
+            .forEach((item) => {
+                const bound = regionOfPath.get(item.parent) ?? document.body
+                let region = commonAncestor(item.elements)
 
-            while (
-                region?.parentElement &&
-                region.parentElement !== document.body &&
-                !holdsOther(region.parentElement, block)
-            ) {
-                region = region.parentElement
-            }
+                // Its texts are spread over the element of the item around it.
+                if (!region || region === bound || !bound.contains(region)) return
 
-            if (region && region !== document.body && !holdsOther(region, block)) regions.set(region, { block, label })
-        })
+                while (
+                    region?.parentElement &&
+                    region.parentElement !== bound &&
+                    !holdsOther(region.parentElement, item.path)
+                ) {
+                    region = region.parentElement
+                }
 
-        document.querySelectorAll('[data-preview-block]').forEach((element) => {
+                if (!regions.has(region) && !holdsOther(region, item.path)) {
+                    regions.set(region, item)
+                    regionOfPath.set(item.path, region)
+                }
+            })
+
+        document.querySelectorAll('[data-preview-item]').forEach((element) => {
             if (!regions.has(element)) {
-                element.removeAttribute('data-preview-block')
-                element.removeAttribute('data-preview-block-label')
+                element.removeAttribute('data-preview-item')
+                element.removeAttribute('data-preview-item-label')
             }
         })
 
-        regions.forEach(({ block, label }, region) => {
-            if (region.dataset.previewBlock !== block) region.dataset.previewBlock = block
-            if (region.dataset.previewBlockLabel !== label) region.dataset.previewBlockLabel = label
+        regions.forEach(({ path, label }, region) => {
+            if (region.dataset.previewItem !== path) region.dataset.previewItem = path
+            if (region.dataset.previewItemLabel !== label) region.dataset.previewItemLabel = label
         })
+
+        itemsByPath = items
     }
 
-    // The name of the block under the pointer, at its top left corner.
-    const blockLabel = document.createElement('div')
-    blockLabel.dataset.previewBlockName = ''
+    // The name of the item under the pointer, at its top left corner.
+    const itemLabel = document.createElement('div')
+    itemLabel.dataset.previewItemName = ''
+
+    // Buttons on the edges of the item under the pointer, which add an item before or after it.
+    const inserters = ['before', 'after'].map((position) => {
+        const inserter = document.createElement('div')
+
+        inserter.dataset.previewInsert = position
+        inserter.setAttribute('role', 'button')
+        inserter.innerHTML = PLUS_ICON
+
+        return inserter
+    })
+
+    // Where the item would be added, while the pointer is on one of those buttons.
+    const insertLine = document.createElement('div')
+    insertLine.dataset.previewInsertLine = ''
+
+    /** @type {HTMLElement | null} The element of the item the buttons add next to. */
+    let insertTarget = null
 
     const hoverOutline = document.createElement('div')
     hoverOutline.dataset.previewHoverOutline = ''
@@ -585,7 +654,7 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
         ].join(' ')
     }
 
-    // A frame around a record, image or block under the pointer; text has an outline of its own.
+    // A frame around a record, image or item under the pointer; text has an outline of its own.
     const showHoverOutline = () => {
         if (!hoveredElement || hoveredElement.matches('[data-preview-field]')) {
             hoverOutline.remove()
@@ -607,27 +676,122 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
 
     const showHoverMarks = () => {
         showHoverOutline()
+        showInserters()
 
-        const block = hoveredElement?.closest('[data-preview-block]')
+        const item = hoveredElement?.closest('[data-preview-item]')
 
-        if (!block || hoveredElement !== block || !block.dataset.previewBlockLabel) {
-            blockLabel.remove()
+        if (!item || hoveredElement !== item || !item.dataset.previewItemLabel) {
+            itemLabel.remove()
 
             return
         }
 
-        const { top, left } = block.getBoundingClientRect()
+        const { top, left } = item.getBoundingClientRect()
 
-        if (blockLabel.textContent !== block.dataset.previewBlockLabel) {
-            blockLabel.textContent = block.dataset.previewBlockLabel
+        if (itemLabel.textContent !== item.dataset.previewItemLabel) {
+            itemLabel.textContent = item.dataset.previewItemLabel
         }
 
-        // Just above the block, so it covers none of it, unless the block starts at the top.
-        blockLabel.style.top = `${Math.max(top, 0)}px`
-        blockLabel.style.left = `${Math.max(left, 0)}px`
-        blockLabel.style.transform = top > 24 ? 'translateY(-100%)' : ''
+        // Just above the item, so it covers none of it, unless the item starts at the top.
+        itemLabel.style.top = `${Math.max(top, 0)}px`
+        itemLabel.style.left = `${Math.max(left, 0)}px`
+        itemLabel.style.transform = top > 24 ? 'translateY(-100%)' : ''
 
-        if (!blockLabel.isConnected) document.body.append(blockLabel)
+        if (!itemLabel.isConnected) document.body.append(itemLabel)
+    }
+
+    const containerOf = (path) => path.slice(0, path.lastIndexOf('.'))
+
+    // Whether another item of the same builder or repeater is next to it rather than above or
+    // below it, such as cards in a row or the slides of a slider.
+    const isInRow = (element) => {
+        const container = containerOf(element.dataset.previewItem)
+        const rect = element.getBoundingClientRect()
+
+        return [...document.querySelectorAll('[data-preview-item]')].some((other) => {
+            if (other === element || containerOf(other.dataset.previewItem) !== container) return false
+
+            const otherRect = other.getBoundingClientRect()
+
+            return (
+                otherRect.top < rect.bottom &&
+                otherRect.bottom > rect.top &&
+                (otherRect.left >= rect.right - 1 || otherRect.right <= rect.left + 1)
+            )
+        })
+    }
+
+    // The innermost item around an element that items can be added next to.
+    const setInsertTarget = (element) => {
+        let item = activeEdit ? null : element?.closest?.('[data-preview-item]')
+
+        while (item && !itemsByPath.get(item.dataset.previewItem)?.addable) {
+            item = item.parentElement?.closest('[data-preview-item]')
+        }
+
+        insertTarget = item ?? null
+        showInserters()
+    }
+
+    // On its top and bottom edge, or its left and right edge when it is in a row, within the page.
+    const showInserters = () => {
+        if (!insertTarget?.isConnected) {
+            inserters.forEach((inserter) => inserter.remove())
+            insertLine.remove()
+
+            return
+        }
+
+        const { top, left, width, height } = shownRect(insertTarget)
+        const isRow = isInRow(insertTarget)
+        const label = itemsByPath.get(insertTarget.dataset.previewItem)?.addLabel ?? ''
+
+        inserters.forEach((inserter) => {
+            const isAfter = inserter.dataset.previewInsert === 'after'
+            const x = isRow ? left + (isAfter ? width : 0) : left + width / 2
+            const y = isRow ? top + height / 2 : top + (isAfter ? height : 0)
+
+            inserter.style.left = `${Math.min(Math.max(x, 16), window.innerWidth - 16)}px`
+            inserter.style.top = `${Math.min(Math.max(y, 16), window.innerHeight - 16)}px`
+            inserter.toggleAttribute('data-preview-insert-row', isRow)
+
+            if (inserter.title !== label) {
+                inserter.title = label
+                inserter.setAttribute('aria-label', label)
+            }
+
+            if (!inserter.isConnected) document.body.append(inserter)
+        })
+    }
+
+    const showInsertLine = (inserter) => {
+        if (!inserter || !insertTarget) {
+            insertLine.remove()
+
+            return
+        }
+
+        const { top, left, width, height } = shownRect(insertTarget)
+        const isAfter = inserter.dataset.previewInsert === 'after'
+
+        Object.assign(
+            insertLine.style,
+            inserter.hasAttribute('data-preview-insert-row')
+                ? {
+                      top: `${top}px`,
+                      left: `${left + (isAfter ? width : 0) - 1}px`,
+                      width: '2px',
+                      height: `${height}px`,
+                  }
+                : {
+                      top: `${top + (isAfter ? height : 0) - 1}px`,
+                      left: `${left}px`,
+                      width: `${width}px`,
+                      height: '2px',
+                  },
+        )
+
+        if (!insertLine.isConnected) document.body.append(insertLine)
     }
 
     const markImages = () => {
@@ -707,20 +871,34 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
     const handlePointerMove = (event) => {
         cancelAnimationFrame(hoverFrame)
         hoverFrame = requestAnimationFrame(() => {
+            const inserter = event.target.closest?.('[data-preview-insert]')
+
+            // The item it adds next to stays outlined.
+            if (inserter) {
+                setHovered(insertTarget)
+                showInsertLine(inserter)
+
+                return
+            }
+
+            insertLine.remove()
+
             const field =
                 markedTextAt(event.clientX, event.clientY)?.element ?? event.target.closest?.('[data-preview-field]')
             const target = field ? null : targetAt(event.clientX, event.clientY, !activeEdit)
 
-            // A block, when nothing in it is under the pointer that a click would edit or open.
-            const block = activeEdit ? null : event.target.closest?.('[data-preview-block]')
+            // An item, when nothing in it is under the pointer that a click would edit or open.
+            const item = activeEdit ? null : event.target.closest?.('[data-preview-item]')
 
-            setHovered(field ?? target?.image ?? target?.entry ?? block ?? null)
+            setHovered(field ?? target?.image ?? target?.entry ?? item ?? null)
+            setInsertTarget(event.target)
         })
     }
 
     const handlePointerLeave = () => {
         cancelAnimationFrame(hoverFrame)
         setHovered(null)
+        setInsertTarget(null)
     }
 
     const finishEditing = (shouldKeep) => {
@@ -866,6 +1044,7 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
         }
 
         activeEdit = { element, textNode, original, field, hasChanged: false, handleBlur }
+        setInsertTarget(null)
 
         if (isRich) {
             element.contentEditable = 'true'
@@ -1009,6 +1188,26 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
             postToEditor({ type: 'filament-preview:link-cancel' })
         }
 
+        const inserter = event.target.closest?.('[data-preview-insert]')
+
+        if (inserter) {
+            event.preventDefault()
+            event.stopPropagation()
+
+            if (insertTarget) {
+                const { top, bottom, left, right } = inserter.getBoundingClientRect()
+
+                postToEditor({
+                    type: 'filament-preview:add-item',
+                    path: insertTarget.dataset.previewItem,
+                    position: inserter.dataset.previewInsert,
+                    rect: { top, bottom, left, right },
+                })
+            }
+
+            return
+        }
+
         const hit = markedTextAt(event.clientX, event.clientY)
         const element = hit?.element ?? event.target.closest('[data-preview-field]')
 
@@ -1031,18 +1230,18 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
             }
 
             const entryId = target?.entry?.dataset.previewEntry
-            const block = event.target.closest('[data-preview-block]')
+            const item = event.target.closest('[data-preview-item]')
 
             if (entryId) {
                 // Open the record in its own editor instead of following its link.
                 event.preventDefault()
                 event.stopPropagation()
                 postToEditor({ type: 'filament-preview:open-entry', id: entryId })
-            } else if (block && !event.target.closest(`a[href], ${CONTROLS}`)) {
-                // Open the block in the form, like its item in the builder.
+            } else if (item && !event.target.closest(`a[href], ${CONTROLS}`)) {
+                // Open the item in the form, such as a block in its builder.
                 event.preventDefault()
                 event.stopPropagation()
-                postToEditor({ type: 'filament-preview:reveal-block', path: block.dataset.previewBlock })
+                postToEditor({ type: 'filament-preview:reveal-item', path: item.dataset.previewItem })
             } else if (!canOpenOtherPages && event.target.closest('a[href]')) {
                 event.preventDefault()
                 event.stopPropagation()
@@ -1128,6 +1327,9 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
 
         if (event.data?.type === 'filament-preview:refresh') {
             reload()
+        } else if (event.data?.type === 'filament-preview:show-item') {
+            pendingItemPath = event.data.path
+            showPendingItem()
         } else if (event.data?.type === 'filament-preview:highlight') {
             highlight(event.data.path, event.data.scroll !== false)
         } else if (event.data?.type === 'filament-preview:format') {
@@ -1191,8 +1393,10 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
             document.removeEventListener('scroll', handleScroll, { capture: true })
             window.removeEventListener('message', handleMessage)
             cancelAnimationFrame(scrollFrame)
-            blockLabel.remove()
+            itemLabel.remove()
             hoverOutline.remove()
+            inserters.forEach((inserter) => inserter.remove())
+            insertLine.remove()
         },
     }
 

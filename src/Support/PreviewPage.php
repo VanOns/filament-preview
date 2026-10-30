@@ -5,14 +5,24 @@ namespace VanOns\FilamentPreview\Support;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Builder;
+use Filament\Forms\Components\Builder\Block;
 use Filament\Forms\Components\Field;
+use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\RichEditor\RichEditorTool;
 use Filament\Panel;
 use Filament\Resources\Pages\CreateRecord;
 use Filament\Resources\Pages\EditRecord;
+use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Group;
 use Filament\Schemas\Schema;
+
+use function Filament\Support\generate_icon_html;
+
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Str;
 use VanOns\FilamentPreview\Actions\PreviewAction;
 use VanOns\FilamentPreview\Contracts\Previewable;
 use VanOns\FilamentPreview\FilamentPreviewPlugin;
@@ -28,7 +38,11 @@ class PreviewPage
 
     public const ENTRY_METHOD = 'filamentPreviewEntry';
 
+    public const ADD_OPTIONS_METHOD = 'filamentPreviewAddOptions';
+
     public const LINK_ACTION = 'filamentPreviewEditLink';
+
+    public const ADD_ITEM_ACTION = 'filamentPreviewAddItem';
 
     /**
      * @param  object|class-string  $page
@@ -122,6 +136,164 @@ class PreviewPage
     }
 
     /**
+     * What can be added next to an item clicked in the preview: the label of the add button of its
+     * builder or repeater, and the blocks of a builder. Null when nothing can be added there.
+     *
+     * @return array{label: string, blocks: list<array{name: string, label: string, icon: string|null}>}|null
+     */
+    public static function addOptions(CreateRecord|EditRecord $page, string $itemPath): ?array
+    {
+        $container = static::itemContainer($page, $itemPath);
+
+        if (! $container?->isAddable()) {
+            return null;
+        }
+
+        $blocks = $container instanceof Builder ? array_values(array_map(
+            function (Block $block): array {
+                $label = $block->getLabel();
+
+                return [
+                    'name' => $block->getName(),
+                    'label' => strip_tags($label instanceof Htmlable ? $label->toHtml() : $label),
+                    'icon' => generate_icon_html($block->getIcon())?->toHtml(),
+                ];
+            },
+            $container->getBlockPickerBlocks(),
+        )) : [];
+
+        if ($container instanceof Builder && $blocks === []) {
+            return null;
+        }
+
+        return ['label' => $container->getAddActionLabel(), 'blocks' => $blocks];
+    }
+
+    /**
+     * Adds an item to a builder or repeater, before or after an item clicked in the preview,
+     * like the add buttons of the builder or repeater in the form do. A modal asks for the
+     * fields of the new item first, so the preview has something to show.
+     */
+    public static function addItemAction(): Action
+    {
+        return Action::make(static::ADD_ITEM_ACTION)
+            ->modal(fn (array $arguments, CreateRecord|EditRecord $livewire): bool => static::newItemComponents($livewire, $arguments) !== [])
+            ->modalHeading(function (array $arguments, CreateRecord|EditRecord $livewire): string|Htmlable {
+                $container = static::itemContainer($livewire, (string) ($arguments['path'] ?? ''));
+
+                return $container instanceof Builder
+                    ? static::addableBlock($container, $arguments)?->getLabel() ?? $container->getAddActionLabel()
+                    : $container?->getAddActionLabel() ?? '';
+            })
+            ->modalSubmitActionLabel(__('filament-forms::components.builder.actions.add.modal.actions.add.label'))
+            ->schema(function (array $arguments, CreateRecord|EditRecord $livewire): array {
+                $container = static::itemContainer($livewire, (string) ($arguments['path'] ?? ''));
+                $components = static::newItemComponents($livewire, $arguments);
+
+                // The modal shows this one item, so its fields load right away rather than deferred.
+                // @phpstan-ignore function.alreadyNarrowedType (older Filament 4 versions lack it)
+                if ($components instanceof Schema && method_exists($components, 'deferLoading')) {
+                    $components->deferLoading(false);
+                }
+
+                // Like the item in the form, the group gives a schema of its own the Livewire
+                // component, and the fields of a relationship repeater its related model.
+                return [
+                    Group::make()
+                        ->model($container instanceof Repeater && $container->getRelationship() ? $container->getRelatedModel() : null)
+                        ->schema($components),
+                ];
+            })
+            ->action(function (array $data, array $arguments, CreateRecord|EditRecord $livewire): void {
+                $itemPath = (string) ($arguments['path'] ?? '');
+                $container = static::itemContainer($livewire, $itemPath);
+
+                if (! $container?->isAddable()) {
+                    return;
+                }
+
+                $block = $container instanceof Builder ? static::addableBlock($container, $arguments) : null;
+
+                if ($container instanceof Builder && ! $block) {
+                    return;
+                }
+
+                $state = $container->getRawState() ?? [];
+                $itemKey = Str::afterLast($itemPath, '.');
+
+                if (! array_key_exists($itemKey, $state)) {
+                    return;
+                }
+
+                $newKey = $container->generateUuid();
+
+                if (! $newKey) {
+                    $state[] = [];
+                    $newKey = array_key_last($state);
+                    unset($state[$newKey]);
+                }
+
+                $newItem = $block ? ['type' => $block->getName(), 'data' => $data] : $data;
+                $isBefore = ($arguments['position'] ?? null) === 'before';
+                $items = [];
+
+                foreach ($state as $key => $item) {
+                    if ($isBefore && (string) $key === $itemKey) {
+                        $items[$newKey] = $newItem;
+                    }
+
+                    $items[$key] = $item;
+
+                    if (! $isBefore && (string) $key === $itemKey) {
+                        $items[$newKey] = $newItem;
+                    }
+                }
+
+                $container->rawState($items);
+                $container->getChildSchema($newKey)->fill(filled($data) ? $data : null);
+                $container->collapsed(false, shouldMakeComponentCollapsible: false);
+                $container->callAfterStateUpdated();
+
+                // The editor opens the new item in the form and scrolls the preview to it.
+                $livewire->dispatch('filament-preview-item-added', path: "{$container->getStatePath()}.{$newKey}");
+            });
+    }
+
+    /**
+     * The block an item added in the preview gets, when its builder allows adding it.
+     *
+     * @param  array<string, mixed>  $arguments
+     */
+    protected static function addableBlock(Builder $builder, array $arguments): ?Block
+    {
+        $name = (string) ($arguments['block'] ?? '');
+
+        return Arr::first($builder->getBlockPickerBlocks(), fn (Block $block): bool => $block->getName() === $name);
+    }
+
+    /**
+     * The fields of an item added in the preview: those of its block, or those of an item of its
+     * repeater. Copies, so the modal leaves the form alone.
+     *
+     * @param  array<string, mixed>  $arguments
+     * @return array<Component|Action|ActionGroup|string|Htmlable>|Schema
+     */
+    protected static function newItemComponents(CreateRecord|EditRecord $page, array $arguments): array|Schema
+    {
+        $container = static::itemContainer($page, (string) ($arguments['path'] ?? ''));
+
+        if ($container instanceof Builder) {
+            return static::addableBlock($container, $arguments)?->getClone()->getDefaultChildComponents() ?? [];
+        }
+
+        if ($container?->isSimple()) {
+            return array_filter([$container->getSimpleField()?->getClone()]);
+        }
+
+        return $container?->getClone()->getDefaultChildComponents() ?? [];
+    }
+
+    /**
      * The tools of the rich editor the preview can apply, grouped like its
      * toolbar, with their icons and labels. Empty when they can't be resolved.
      *
@@ -165,6 +337,22 @@ class PreviewPage
         }
 
         return false;
+    }
+
+    /**
+     * The builder or repeater of an item, by the state path of the item. Hidden ones can't be added to.
+     */
+    protected static function itemContainer(CreateRecord|EditRecord $page, string $itemPath): Builder|Repeater|null
+    {
+        $containerPath = Str::beforeLast($itemPath, '.');
+
+        foreach ($page->getSchema('form')->getFlatComponents(withActions: false) as $component) {
+            if (($component instanceof Builder || $component instanceof Repeater) && $component->getStatePath() === $containerPath) {
+                return $component;
+            }
+        }
+
+        return null;
     }
 
     /**
