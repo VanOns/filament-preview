@@ -4,6 +4,7 @@ namespace VanOns\FilamentPreview;
 
 use Filament\Support\Assets\Css;
 use Filament\Support\Facades\FilamentAsset;
+use Filament\Support\Livewire\Partials\PartialsComponentHook;
 use Illuminate\Support\ServiceProvider;
 
 use function Livewire\before;
@@ -77,11 +78,11 @@ class FilamentPreviewServiceProvider extends ServiceProvider
             }
         });
 
-        on('call', function (object $component, string $method, array $params, $componentContext, callable $returnEarly): void {
+        on('call', function (object $component, string $method, array $params, $componentContext, callable $returnEarly): ?callable {
             $methods = [PreviewPage::STORE_METHOD, PreviewPage::ENTRY_METHOD, PreviewPage::ADD_OPTIONS_METHOD];
 
             if (! in_array($method, $methods, true) || ! PreviewPage::supports($component)) {
-                return;
+                return null;
             }
 
             // Nothing on the page changes, so don't render the form again.
@@ -89,17 +90,23 @@ class FilamentPreviewServiceProvider extends ServiceProvider
 
             if ($method === PreviewPage::ADD_OPTIONS_METHOD) {
                 $returnEarly(PreviewPage::addOptions($component, (string) ($params[0] ?? '')));
+            } else {
+                $token = $params[0] ?? null;
 
-                return;
+                abort_unless(is_string($token) && preg_match('/^[A-Za-z0-9]{32,64}$/', $token), 400);
+
+                $returnEarly($method === PreviewPage::STORE_METHOD
+                    ? PreviewPage::store($component, $token)
+                    : PreviewPage::entry($token, (string) ($params[1] ?? '')));
             }
 
-            $token = $params[0] ?? null;
-
-            abort_unless(is_string($token) && preg_match('/^[A-Za-z0-9]{32,64}$/', $token), 400);
-
-            $returnEarly($method === PreviewPage::STORE_METHOD
-                ? PreviewPage::store($component, $token)
-                : PreviewPage::entry($token, (string) ($params[1] ?? '')));
+            // Livewire sends calls made at about the same time in one request. Filament only sends
+            // the parts of the page the other calls render, such as a schema that loads deferred,
+            // when every call renders one: this one renders nothing. After all listeners, so after
+            // Filament has counted the call.
+            return function () use ($component): void {
+                app(PartialsComponentHook::class)->skipPartialRender($component);
+            };
         });
     }
 }
