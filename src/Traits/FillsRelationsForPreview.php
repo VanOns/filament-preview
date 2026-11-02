@@ -18,7 +18,7 @@ trait FillsRelationsForPreview
      * a relationship repeater, in the order of the form.
      *
      * @param  array<int, array<string, mixed>>  $items
-     * @param  bool  $withTemporaryKeys  Gives each model a key (1, 2, …), for front-ends that need one to render a list.
+     * @param  bool  $withTemporaryKeys  Gives each model a key (1, 2, ...), for front-ends that need one to render a list.
      */
     protected function fillHasManyForPreview(string $relation, array $items, bool $withTemporaryKeys = false): void
     {

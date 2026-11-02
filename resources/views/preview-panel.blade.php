@@ -877,7 +877,7 @@
 
                 // The repeater or builder item at a path, when it is on the page. Its wire:key holds its
                 // state path within the form, with `data` after a builder item, which holds its fields:
-                // `….form.content.{uuid}.data.item`, `….form.content.{uuid}.data.buttons.{uuid}.item`.
+                // `....form.content.{uuid}.data.item`, `....form.content.{uuid}.data.buttons.{uuid}.item`.
                 findItem(path) {
                     const key = `.form.${path.split('.').slice(1).join('.')}`;
                     const items = this.$wire.$el.querySelectorAll('.fi-fo-repeater-item, .fi-fo-simple-repeater-item, .fi-fo-builder-item, .fi-fo-table-repeater tr');

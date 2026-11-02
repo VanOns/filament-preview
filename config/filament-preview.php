@@ -1,6 +1,7 @@
 <?php
 
 return [
+
     /**
      * The route the preview is served from. Both the URI and the route name are
      * prefixed, so they don't clash with the routes of your application.
@@ -102,4 +103,5 @@ return [
          */
         'excluded_models' => [],
     ],
+
 ];

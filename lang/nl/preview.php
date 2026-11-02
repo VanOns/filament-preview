@@ -1,6 +1,7 @@
 <?php
 
 return [
+
     'actions' => [
         'preview' => 'Voorbeeld',
         'close' => 'Voorbeeld sluiten',
@@ -18,8 +19,8 @@ return [
         'height' => 'Hoogte',
     ],
     'status' => [
-        'loading' => 'Voorbeeld laden…',
-        'updating' => 'Bijwerken…',
+        'loading' => 'Voorbeeld laden...',
+        'updating' => 'Bijwerken...',
         'refreshed' => 'Bijgewerkt',
     ],
     'link' => [
@@ -32,4 +33,5 @@ return [
     'empty_fields_failed' => 'Deze pagina kan lege velden niet tonen, dus ze wordt zonder getoond.',
     'frame_title' => 'Voorbeeld',
     'entry_frame_title' => 'Editor',
+
 ];

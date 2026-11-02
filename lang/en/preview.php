@@ -1,6 +1,7 @@
 <?php
 
 return [
+
     'actions' => [
         'preview' => 'Preview',
         'close' => 'Close preview',
@@ -18,8 +19,8 @@ return [
         'height' => 'Height',
     ],
     'status' => [
-        'loading' => 'Loading preview…',
-        'updating' => 'Updating…',
+        'loading' => 'Loading preview...',
+        'updating' => 'Updating...',
         'refreshed' => 'Up to date',
     ],
     'link' => [
@@ -32,4 +33,5 @@ return [
     'empty_fields_failed' => 'This page can\'t show empty fields, so it is shown without them.',
     'frame_title' => 'Preview',
     'entry_frame_title' => 'Editor',
+
 ];
