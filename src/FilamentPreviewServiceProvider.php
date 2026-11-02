@@ -96,7 +96,7 @@ class FilamentPreviewServiceProvider extends ServiceProvider
                 abort_unless(is_string($token) && preg_match('/^[A-Za-z0-9]{32,64}$/', $token), 400);
 
                 $returnEarly($method === PreviewPage::STORE_METHOD
-                    ? PreviewPage::store($component, $token)
+                    ? PreviewPage::store($component, $token, (bool) ($params[1] ?? false))
                     : PreviewPage::entry($token, (string) ($params[1] ?? '')));
             }
 

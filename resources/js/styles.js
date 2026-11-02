@@ -9,6 +9,13 @@ const CSS = `
         cursor: text;
     }
 
+    /* The label an empty field shows in its place, until it is edited. Every other outline wins. */
+    :where([data-preview-empty]:not([data-preview-editing], [data-preview-editing] *)) {
+        opacity: 0.5;
+        outline: 1px dashed var(--filament-preview-accent, #f59e0b);
+        outline-offset: 4px;
+    }
+
     /* data-preview-hover marks what a click would act on, which :hover can't tell for stretched links. */
     [data-preview-field][data-preview-hover] {
         outline: 2px dashed var(--filament-preview-accent, #f59e0b);

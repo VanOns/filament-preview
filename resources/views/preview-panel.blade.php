@@ -54,6 +54,12 @@
                 // An item just added from the preview, which the preview scrolls to once it shows it.
                 addedItemPath: null,
                 isAddingItem: false,
+                // Whether empty text fields show their label in the preview, remembered across pages.
+                showsEmptyFields: false,
+                // Whether the page broke on those labels, so it is shown without them until they are turned on again.
+                emptyFieldsFailed: false,
+                // Whether the stored preview has those labels.
+                storedWithEmptyFields: false,
                 devices: @js(config('filament-preview.devices')),
                 stageWidth: 0,
                 stageHeight: 0,
@@ -63,6 +69,7 @@
                 init() {
                     try {
                         ({ width: this.width = null, height: this.height = null } = JSON.parse(localStorage.getItem('filament-preview-size')) ?? {});
+                        this.showsEmptyFields = localStorage.getItem('filament-preview-empty-fields') === '1';
                     } catch {}
 
                     ['width', 'height'].forEach((property) => this.$watch(property, () => this.rememberSize()));
@@ -115,6 +122,12 @@
 
                             if (isLoaded || event.source === this.frame().contentWindow) {
                                 this.softReload = Boolean(event.data.softReload);
+
+                                if (event.data.failed && this.storedWithEmptyFields) {
+                                    this.showWithoutEmptyFields(isLoaded ? this.loadingFrame() : this.frame());
+
+                                    return;
+                                }
                             }
 
                             if (isLoaded) {
@@ -224,6 +237,20 @@
                     try {
                         localStorage.setItem('filament-preview-size', JSON.stringify({ width: this.width, height: this.height }));
                     } catch {}
+                },
+
+                // After the page broke on them, tries them again.
+                toggleEmptyFields() {
+                    this.showsEmptyFields = this.emptyFieldsFailed || ! this.showsEmptyFields;
+                    this.emptyFieldsFailed = false;
+
+                    try {
+                        localStorage.setItem('filament-preview-empty-fields', this.showsEmptyFields ? '1' : '0');
+                    } catch {}
+
+                    if (this.isOpen) {
+                        this.refresh();
+                    }
                 },
 
                 setDevice(device) {
@@ -484,7 +511,21 @@
 
                 // Stores the form state for the preview and returns its URL.
                 store() {
-                    return this.$wire.{{ \VanOns\FilamentPreview\Support\PreviewPage::STORE_METHOD }}(this.token);
+                    this.storedWithEmptyFields = this.showsEmptyFields && ! this.emptyFieldsFailed;
+
+                    return this.$wire.{{ \VanOns\FilamentPreview\Support\PreviewPage::STORE_METHOD }}(this.token, this.storedWithEmptyFields);
+                },
+
+                // Loads a page that broke on the labels of empty fields again without them, in the same frame.
+                async showWithoutEmptyFields(frame) {
+                    this.emptyFieldsFailed = true;
+
+                    new FilamentNotification()
+                        .title(@js(__('filament-preview::preview.empty_fields_failed')))
+                        .warning()
+                        .send();
+
+                    frame.setAttribute('src', await this.store());
                 },
 
                 frame() {
@@ -987,6 +1028,34 @@
                             </x-filament::input.wrapper>
                         </div>
                     </div>
+
+                    @if (config('filament-preview.inline_editing.enabled'))
+                        {{-- Filament's toggle, bound to the panel: warning when the page broke on the empty fields. --}}
+                        @php
+                            $toggleClasses = fn (string $color, bool $isOn): string => \Illuminate\Support\Arr::toCssClasses([
+                                $isOn ? 'fi-toggle-on' : 'fi-toggle-off',
+                                ...\Filament\Support\get_component_color_classes(\Filament\Support\View\Components\ToggleComponent::class, $color),
+                            ]);
+                        @endphp
+
+                        <label class="filament-preview-toolbar-empty">
+                            <button
+                                type="button"
+                                role="switch"
+                                x-on:click="toggleEmptyFields()"
+                                x-bind:aria-checked="showsEmptyFields ? 'true' : 'false'"
+                                x-bind:class="emptyFieldsFailed ? @js($toggleClasses('warning', true)) : (showsEmptyFields ? @js($toggleClasses('primary', true)) : @js($toggleClasses('gray', false)))"
+                                class="fi-toggle"
+                            >
+                                <div>
+                                    <div aria-hidden="true"></div>
+                                    <div aria-hidden="true"></div>
+                                </div>
+                            </button>
+
+                            <span class="filament-preview-toolbar-empty-label">{{ __('filament-preview::preview.actions.empty_fields') }}</span>
+                        </label>
+                    @endif
                 </div>
 
                 <div

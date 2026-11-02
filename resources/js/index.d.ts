@@ -9,6 +9,8 @@ export interface PreviewField {
     link?: boolean
     /** For rich text: whether it is a document, such as a rich editor storing JSON, with a marker in each text. */
     document?: boolean
+    /** Whether the field is empty and shows its label instead, while the preview shows empty fields. */
+    empty?: boolean
     /** For rich text: the buttons of its rich editor's toolbar the preview can apply. */
     toolbar?: string[]
     /** The builder and repeater items the field belongs to, such as a block of a page, outermost first. */

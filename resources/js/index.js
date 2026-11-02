@@ -420,6 +420,7 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
             })
         })
 
+        const fields = getFields() ?? {}
         const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
         const markedNodes = []
         const entries = []
@@ -451,6 +452,12 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
             element.dataset.previewFields = [
                 ...new Set([...(element.dataset.previewFields?.split(' ') ?? []), ...ids]),
             ].join(' ')
+
+            // The label of an empty field, shown in its place.
+            element.toggleAttribute(
+                'data-preview-empty',
+                element.dataset.previewFields.split(' ').every((id) => fields[id]?.empty),
+            )
         })
 
         // A card showing several records opens the one titled in its heading, or else the first
@@ -924,6 +931,12 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
             element.innerHTML = original
         }
 
+        if (shouldKeep && hasChanged) {
+            ;[element, ...element.querySelectorAll('[data-preview-empty]')].forEach((node) =>
+                node.removeAttribute('data-preview-empty'),
+            )
+        }
+
         // A cancelled edit gets its value back from the editor, which has it as it was stored.
         postToEditor({ type: 'filament-preview:edit-end', isCancelled: hasChanged && !shouldKeep })
     }
@@ -939,6 +952,12 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
         if (!activeEdit) return
 
         if (activeEdit.field.type === 'rich') {
+            // Undo stops at the first change rather than bringing the label of an empty field back.
+            if (activeEdit.field.empty && !activeEdit.hasChanged) {
+                activeEdit.history.entries = []
+                activeEdit.history.index = -1
+            }
+
             // Bold and the like, from the toolbar or a shortcut such as Cmd/Ctrl + B.
             if (event.inputType?.startsWith('format')) toSemanticTags(activeEdit.element)
 
@@ -1033,6 +1052,33 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
         event.inputType === 'historyUndo' ? undo() : redo()
     }
 
+    // Set while the selection changes by selectPlaceholder itself.
+    let isSelectingPlaceholder = false
+
+    // The label an empty field shows stays selected until something is typed, which replaces all of it.
+    const selectPlaceholder = () => {
+        if (!activeEdit?.field.empty || activeEdit.hasChanged || activeEdit.isHeld) return
+
+        const { element } = activeEdit
+        const selection = window.getSelection()
+        const selected = selection?.rangeCount ? selection.getRangeAt(0).toString() : ''
+
+        if (!selection || selected.trim() === element.textContent.trim()) return
+
+        isSelectingPlaceholder = true
+        selection.selectAllChildren(element)
+    }
+
+    const keepPlaceholderSelected = () => {
+        if (isSelectingPlaceholder) {
+            isSelectingPlaceholder = false
+
+            return
+        }
+
+        selectPlaceholder()
+    }
+
     const startEditing = (element, field, hit, event) => {
         const isRich = field.type === 'rich'
         const textNode = isRich ? null : element.firstChild
@@ -1060,7 +1106,9 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
 
         element.focus()
 
-        if (hit) {
+        if (field.empty) {
+            selectPlaceholder()
+        } else if (hit) {
             placeCaretAt(hit.textNode, event.clientX, event.clientY)
         }
         element.addEventListener('input', handleInput)
@@ -1372,6 +1420,7 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
         document.addEventListener('keydown', handleEscape)
         document.addEventListener('keydown', handleSave, true)
         document.addEventListener('selectionchange', scheduleFormatState)
+        document.addEventListener('selectionchange', keepPlaceholderSelected)
         document.addEventListener('scroll', handleScroll, { capture: true, passive: true })
         window.addEventListener('message', handleMessage)
     }
@@ -1390,6 +1439,7 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
             document.removeEventListener('keydown', handleEscape)
             document.removeEventListener('keydown', handleSave, true)
             document.removeEventListener('selectionchange', scheduleFormatState)
+            document.removeEventListener('selectionchange', keepPlaceholderSelected)
             document.removeEventListener('scroll', handleScroll, { capture: true })
             window.removeEventListener('message', handleMessage)
             cancelAnimationFrame(scrollFrame)
@@ -1410,6 +1460,12 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
 
     renderWatcher.observe(document.documentElement, { childList: true, characterData: true, subtree: true })
 
+    // A front-end that throws while it renders, such as on the label of an empty field, can leave the page blank.
+    let hasThrown = false
+    const handleError = () => (hasThrown = true)
+
+    window.addEventListener('error', handleError)
+
     const announceReady = () => {
         const isRendered =
             document.readyState === 'complete' && document.body?.innerText.trim() !== '' && Date.now() - changedAt > 150
@@ -1421,10 +1477,15 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
         }
 
         renderWatcher.disconnect()
+        window.removeEventListener('error', handleError)
 
         // An editor the front-end started itself takes over, and says so itself.
         if (window.filamentPreviewInlineEditor === editor) {
-            postToEditor({ type: 'filament-preview:ready', softReload: reload !== reloadPage })
+            postToEditor({
+                type: 'filament-preview:ready',
+                softReload: reload !== reloadPage,
+                failed: hasThrown && document.body?.innerText.trim() === '',
+            })
         }
     }
 

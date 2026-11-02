@@ -5,9 +5,11 @@ namespace VanOns\FilamentPreview\Support;
 use Closure;
 use Filament\Forms\Components\Builder;
 use Filament\Forms\Components\Field;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\RichEditor\ToolbarButtonGroup;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Component;
@@ -52,16 +54,47 @@ class PreviewState
     protected array $markedIds = [];
 
     /**
+     * The ids of the fields {@see toArray()} filled with a placeholder.
+     *
+     * @var array<int|string, true>
+     */
+    protected array $emptyIds = [];
+
+    /**
+     * What {@see toArray()} fills an empty field with, by field id.
+     *
+     * @var array<int|string, string|array<string, mixed>>
+     */
+    protected array $placeholders = [];
+
+    /**
+     * Empty URLs of buttons and links {@see toArray()} fills, by state path, as
+     * a front-end often leaves out a button without one.
+     *
+     * @var array<string, string>
+     */
+    protected array $linkPlaceholders = [];
+
+    /**
      * @var array<string, array{path: string, label: string, addable: bool, addLabel: string}>|null
      */
     protected ?array $items = null;
 
     /**
+     * The name of the field of each simple repeater, by the state path of the repeater.
+     *
+     * @var array<string, string|null>|null
+     */
+    protected ?array $simpleRepeaters = null;
+
+    /**
      * @param  (Closure(Field): bool)|null  $isInlineEditable  Decides per field whether it can be edited inline.
+     * @param  bool  $showsEmptyFields  Fills empty text fields with their label, so the preview shows where they go.
      */
     public function __construct(
         protected Schema $form,
         protected ?Closure $isInlineEditable = null,
+        protected bool $showsEmptyFields = false,
     ) {
     }
 
@@ -118,10 +151,11 @@ class PreviewState
     /**
      * The fields of {@see editableFields()} that {@see toArray()} marked. A
      * value without text has no marker and can't be clicked. Rich text stored
-     * as a document is flagged, so the front-end edits all of its texts.
+     * as a document is flagged, so the front-end edits all of its texts, and
+     * so is a field that shows a placeholder.
      *
      * @param  array<string, array{path: string, type: string}>  $editableFields
-     * @return array<string, array{path: string, type: string, document?: true}>
+     * @return array<string, array{path: string, type: string, document?: true, empty?: true}>
      */
     public function markedFields(array $editableFields): array
     {
@@ -130,6 +164,10 @@ class PreviewState
         foreach ($fields as $id => $field) {
             if ($this->markedIds[$id]) {
                 $fields[$id]['document'] = true;
+            }
+
+            if (isset($this->emptyIds[$id])) {
+                $fields[$id]['empty'] = true;
             }
         }
 
@@ -151,11 +189,21 @@ class PreviewState
             $statePath = $field->getStatePath();
 
             if (
-                blank(data_get($this->form->getLivewire(), $statePath))
+                (! $this->showsEmptyFields && blank(data_get($this->form->getLivewire(), $statePath)))
                 || static::isImageField($field)
                 || ! $this->isInlineEditable($field)
             ) {
                 continue;
+            }
+
+            if ($this->showsEmptyFields && static::isEmpty(data_get($this->form->getLivewire(), $statePath))) {
+                $this->placeholders[PreviewMarker::id($statePath)] = static::placeholder($field);
+            }
+
+            $linkFields = static::linkFields($allFields, $field);
+
+            if ($this->showsEmptyFields) {
+                $this->addLinkPlaceholders($linkFields);
             }
 
             $fields[PreviewMarker::id($statePath)] = [
@@ -165,7 +213,7 @@ class PreviewState
                     $field instanceof Textarea => 'multiline',
                     default => 'text',
                 },
-                ...(static::linkFields($allFields, $field) === [] ? [] : ['link' => true]),
+                ...($linkFields === [] ? [] : ['link' => true]),
                 ...($field instanceof RichEditor ? ['toolbar' => static::richToolbar($field)] : []),
                 ...$this->itemsOf((string) $statePath),
             ];
@@ -440,10 +488,22 @@ class PreviewState
     protected function markEditableValues(array $state, array $rawState, array $editableFields): array
     {
         $this->markedIds = [];
+        $this->emptyIds = [];
 
         foreach ($editableFields as $id => $field) {
             $path = $this->toPreviewStatePath($rawState, $state, $field['path']);
+
+            // The items of a simple repeater are the values of its field themselves.
+            if ($this->isSimpleRepeaterField($field['path'])) {
+                array_pop($path);
+            }
+
             $value = data_get($state, $path);
+
+            if (isset($this->placeholders[$id]) && $this->canFill($state, $path)) {
+                $value = $this->placeholders[$id];
+                $this->emptyIds[$id] = true;
+            }
 
             $marker = PreviewMarker::encode((string) $id);
 
@@ -461,7 +521,100 @@ class PreviewState
             }
         }
 
+        foreach ($this->linkPlaceholders as $statePath => $url) {
+            $path = $this->toPreviewStatePath($rawState, $state, $statePath);
+
+            if ($this->canFill($state, $path)) {
+                data_set($state, $path, $url);
+            }
+        }
+
         return $state;
+    }
+
+    /**
+     * Whether the value at a path is empty and can be filled. Not where the
+     * state has another shape than the form, which a value would break.
+     *
+     * @param  array<string, mixed>  $state
+     * @param  array<int, int|string>  $path
+     */
+    protected function canFill(array $state, array $path): bool
+    {
+        return static::isEmpty(data_get($state, $path)) && is_array(data_get($state, array_slice($path, 0, -1)));
+    }
+
+    /**
+     * Fills the empty URLs of a button or link, so it is shown with the label of
+     * its text. Only fields that hold a URL as text, not a page or a record.
+     *
+     * @param  array<string, Field>  $linkFields  See {@see linkFields()}.
+     */
+    protected function addLinkPlaceholders(array $linkFields): void
+    {
+        foreach ($linkFields as $name => $field) {
+            $statePath = (string) $field->getStatePath();
+
+            if (
+                preg_match('/(^|[._])(url|href|link)$/i', $name) === 1
+                && ($field instanceof TextInput || $field instanceof Select || $field instanceof Hidden)
+                && static::isEmpty(data_get($this->form->getLivewire(), $statePath))
+            ) {
+                $this->linkPlaceholders[$statePath] = '#';
+            }
+        }
+    }
+
+    /**
+     * Whether a field is that of a simple repeater, whose items are the values of
+     * the field rather than arrays of fields.
+     */
+    protected function isSimpleRepeaterField(string $statePath): bool
+    {
+        $this->simpleRepeaters ??= collect($this->form->getFlatComponents(withActions: false, withHidden: true))
+            ->filter(fn (Component $component): bool => $component instanceof Repeater && $component->isSimple())
+            ->mapWithKeys(fn (Repeater $repeater): array => [(string) $repeater->getStatePath() => $repeater->getSimpleField()?->getName()])
+            ->all();
+
+        $repeaterPath = Str::beforeLast(Str::beforeLast($statePath, '.'), '.');
+
+        return isset($this->simpleRepeaters[$repeaterPath])
+            && $this->simpleRepeaters[$repeaterPath] === Str::afterLast($statePath, '.');
+    }
+
+    /**
+     * The label of a field, in the format of its value: an empty field shows
+     * it in the preview instead, so it can be filled in where it goes.
+     *
+     * @return string|array<string, mixed>
+     */
+    protected static function placeholder(Field $field): string|array
+    {
+        $label = $field->getLabel();
+        $text = trim(strip_tags($label instanceof Htmlable ? $label->toHtml() : (string) $label));
+        $text = $text === '' ? Str::headline(Str::afterLast($field->getName(), '.')) : $text;
+
+        if (! $field instanceof RichEditor) {
+            return $text;
+        }
+
+        return $field->isJson()
+            ? ['type' => 'doc', 'content' => [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => $text]]]]]
+            : '<p>' . e($text) . '</p>';
+    }
+
+    /**
+     * Whether a value shows no text, such as a rich editor with an empty paragraph.
+     */
+    protected static function isEmpty(mixed $value): bool
+    {
+        if (is_array($value)) {
+            return ($value['type'] ?? null) === 'doc' && collect($value['content'] ?? [])->every(
+                fn (mixed $node): bool => is_array($node) && ($node['type'] ?? null) === 'paragraph' && empty($node['content']),
+            );
+        }
+
+        return $value === null || (is_string($value) && blank(preg_replace('/<\/?p>|<br\s*\/?>/i', '', $value)));
     }
 
     /**

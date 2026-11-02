@@ -6,6 +6,7 @@ return [
         'close' => 'Voorbeeld sluiten',
         'close_entry' => 'Editor sluiten',
         'rotate' => 'Draaien',
+        'empty_fields' => 'Lege velden tonen',
     ],
     'devices' => [
         'label' => 'Apparaat',
@@ -23,6 +24,7 @@ return [
         'remove' => 'Link verwijderen',
         'cancel' => 'Annuleren',
     ],
+    'empty_fields_failed' => 'Deze pagina kan lege velden niet tonen, dus ze wordt zonder getoond.',
     'frame_title' => 'Voorbeeld',
     'entry_frame_title' => 'Editor',
 ];

@@ -6,6 +6,7 @@ return [
         'close' => 'Close preview',
         'close_entry' => 'Close editor',
         'rotate' => 'Rotate',
+        'empty_fields' => 'Show empty fields',
     ],
     'devices' => [
         'label' => 'Device',
@@ -23,6 +24,7 @@ return [
         'remove' => 'Remove link',
         'cancel' => 'Cancel',
     ],
+    'empty_fields_failed' => 'This page can\'t show empty fields, so it is shown without them.',
     'frame_title' => 'Preview',
     'entry_frame_title' => 'Editor',
 ];

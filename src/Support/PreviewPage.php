@@ -64,16 +64,20 @@ class PreviewPage
     /**
      * Stores the current, unsaved form state for the preview and returns the
      * URL it is shown at.
+     *
+     * @param  bool  $showsEmptyFields  Shows empty text fields in the preview with their label, to fill them in there.
      */
-    public static function store(CreateRecord|EditRecord $page, string $token): string
+    public static function store(CreateRecord|EditRecord $page, string $token, bool $showsEmptyFields = false): string
     {
+        $isEnabled = config('filament-preview.inline_editing.enabled');
+
         $previewState = new PreviewState(
             $page->getSchema('form'),
             // A page can decide per field, see InteractsWithPreview.
             method_exists($page, 'isInlineEditable') ? fn (Field $field): bool => (bool) $page->isInlineEditable($field) : null,
+            $isEnabled && $showsEmptyFields,
         );
 
-        $isEnabled = config('filament-preview.inline_editing.enabled');
         $fields = $isEnabled ? $previewState->editableFields() : [];
         $images = $isEnabled ? $previewState->editableImages() : [];
         $tenant = Filament::getTenant();

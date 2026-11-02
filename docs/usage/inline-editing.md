@@ -25,7 +25,7 @@ sidebar, and is saved with the rest of the record. No front-end changes are need
 ## Which fields can be edited
 
 Text inputs, textareas and rich editors can be edited inline, as long as they have a value: empty text isn't on the
-page, so there is nothing to click. A field is left out when:
+page, so there is nothing to click, unless the preview [shows empty fields](#empty-fields). A field is left out when:
 
 - it is disabled;
 - it is a URL, email, phone, password or numeric input;
@@ -49,6 +49,22 @@ class EditProduct extends EditRecord
     }
 }
 ```
+
+## Empty fields
+
+The **Show empty fields** toggle in the toolbar of the preview fills every empty inline-editable field with its label,
+so the preview shows where its text goes. The labels are faded and outlined. Clicking one selects it, and typing
+replaces it; leaving it without typing keeps the field empty. The toggle is remembered across pages.
+
+This works in repeater and builder items too, so an item whose fields are all empty still shows. A
+[button or link](#buttons-and-links) without a URL gets `#` as its URL, as a front-end usually leaves out a button
+without one; clicking its label opens the modal with its fields.
+
+The labels only exist in the preview: the form keeps the fields empty. As the front-end gets a value for every such
+field, the page can look different from what visitors see, for example where it shows something else when a field is
+empty. Images, pages picked for a link and other fields that aren't edited inline stay empty, and a repeater or builder
+without items has nothing to show. When the front-end breaks on the labels, for example on a new button that has no
+icon yet, the page is shown without them and a notification says so. Clicking **Show empty fields** tries again.
 
 ## Rich text
 
