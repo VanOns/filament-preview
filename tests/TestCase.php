@@ -37,8 +37,8 @@ abstract class TestCase extends BaseTestCase
     protected function getPackageProviders($app): array
     {
         return [
-            LivewireServiceProvider::class,
-            BladeCaptureDirectiveServiceProvider::class,
+            // Filament v4.9.0–v4.9.3 and v5.4.0–v5.4.3 dropped this dependency.
+            ...(class_exists(BladeCaptureDirectiveServiceProvider::class) ? [BladeCaptureDirectiveServiceProvider::class] : []),
             BladeIconsServiceProvider::class,
             BladeHeroiconsServiceProvider::class,
             SupportServiceProvider::class,
@@ -50,6 +50,8 @@ abstract class TestCase extends BaseTestCase
             TablesServiceProvider::class,
             WidgetsServiceProvider::class,
             FilamentServiceProvider::class,
+            // After Filament, like package discovery: before v4.13.3 / v5.10.0 Filament otherwise replaces Livewire's shared data store.
+            LivewireServiceProvider::class,
             FilamentPreviewServiceProvider::class,
             AdminPanelProvider::class,
         ];
