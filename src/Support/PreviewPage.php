@@ -101,6 +101,47 @@ class PreviewPage
     }
 
     /**
+     * Whether a request to the page that calls a method of the preview can leave the form
+     * unrendered. Livewire sends what happens at about the same time in one request: another
+     * call, such as one that loads the fields of a block, or a change of a live field may need
+     * the form rendered, which skipping would lose. Changes of other fields need nothing.
+     */
+    public static function canSkipRender(CreateRecord|EditRecord $page): bool
+    {
+        $payload = Arr::first(
+            (array) request()->input('components', []),
+            fn (mixed $component): bool => is_array($component)
+                && (json_decode((string) ($component['snapshot'] ?? ''), associative: true)['memo']['id'] ?? null) === $page->getId(),
+        );
+
+        if (! is_array($payload) || count((array) ($payload['calls'] ?? [])) !== 1) {
+            return false;
+        }
+
+        $updatedPaths = array_keys((array) ($payload['updates'] ?? []));
+
+        if ($updatedPaths === []) {
+            return true;
+        }
+
+        foreach ($page->getSchema('form')->getFlatFields(withHidden: true) as $field) {
+            if (! $field->isLive()) {
+                continue;
+            }
+
+            $statePath = (string) $field->getStatePath();
+
+            foreach ($updatedPaths as $updatedPath) {
+                if ($updatedPath === $statePath || str_starts_with((string) $updatedPath, "{$statePath}.") || str_starts_with($statePath, "{$updatedPath}.")) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * The editor of a record clicked in the preview, or null when it isn't one.
      *
      * @return array{url: string, previewable: bool}|null

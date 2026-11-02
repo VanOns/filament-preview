@@ -85,8 +85,11 @@ class FilamentPreviewServiceProvider extends ServiceProvider
                 return null;
             }
 
-            // Nothing on the page changes, so don't render the form again.
-            $component->skipRender();
+            // Nothing on the page changes, so don't render the form again, unless something sent
+            // along needs it. Filament decides then, see below.
+            if (PreviewPage::canSkipRender($component)) {
+                $component->skipRender();
+            }
 
             if ($method === PreviewPage::ADD_OPTIONS_METHOD) {
                 $returnEarly(PreviewPage::addOptions($component, (string) ($params[0] ?? '')));
