@@ -17,6 +17,11 @@ return [
         'width' => 'Width',
         'height' => 'Height',
     ],
+    'status' => [
+        'loading' => 'Loading preview…',
+        'updating' => 'Updating…',
+        'refreshed' => 'Up to date',
+    ],
     'link' => [
         'heading' => 'Edit link',
         'apply' => 'Apply',

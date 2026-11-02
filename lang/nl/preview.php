@@ -17,6 +17,11 @@ return [
         'width' => 'Breedte',
         'height' => 'Hoogte',
     ],
+    'status' => [
+        'loading' => 'Voorbeeld laden…',
+        'updating' => 'Bijwerken…',
+        'refreshed' => 'Bijgewerkt',
+    ],
     'link' => [
         'heading' => 'Link bewerken',
         'apply' => 'Toepassen',

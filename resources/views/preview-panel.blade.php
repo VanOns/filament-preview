@@ -60,6 +60,10 @@
                 emptyFieldsFailed: false,
                 // Whether the stored preview has those labels.
                 storedWithEmptyFields: false,
+                // 'loading' until the preview first shows, 'refreshing' while a change is on its way to it,
+                // 'refreshed' for a moment after.
+                status: null,
+                statusTimeout: null,
                 devices: @js(config('filament-preview.devices')),
                 stageWidth: 0,
                 stageHeight: 0,
@@ -87,6 +91,7 @@
 
                         clearTimeout(this.refreshTimeout);
                         this.refreshTimeout = setTimeout(() => this.refresh(), 400);
+                        this.startRefresh();
                     };
 
                     // Watching the form state catches every change, including fields that
@@ -132,6 +137,9 @@
 
                             if (isLoaded) {
                                 this.swapFrames();
+                            } else if (event.source === this.frame().contentWindow && ! this.isLoadingFrame) {
+                                // The first page, or one loaded again in its place.
+                                this.finishRefresh();
                             }
 
                             return;
@@ -228,6 +236,7 @@
                 destroy() {
                     clearTimeout(this.refreshTimeout);
                     clearTimeout(this.swapTimeout);
+                    clearTimeout(this.statusTimeout);
                     this.removeMessageListener?.();
                     this.removeMorphHooks.forEach((removeHook) => removeHook());
                     document.documentElement.classList.remove('filament-preview-open');
@@ -237,6 +246,31 @@
                     try {
                         localStorage.setItem('filament-preview-size', JSON.stringify({ width: this.width, height: this.height }));
                     } catch {}
+                },
+
+                // Shows that the preview is refreshing, and for a moment once it is up to date.
+                setStatus(status) {
+                    clearTimeout(this.statusTimeout);
+                    this.status = status;
+
+                    if (status === 'refreshed') {
+                        this.statusTimeout = setTimeout(() => this.status = null, 2000);
+                    }
+                },
+
+                // The first page is still loading, which a change doesn't make a refresh.
+                startRefresh() {
+                    if (this.status !== 'loading') {
+                        this.setStatus('refreshing');
+                    }
+                },
+
+                finishRefresh() {
+                    if (this.status === 'loading') {
+                        this.setStatus(null);
+                    } else if (this.status === 'refreshing') {
+                        this.setStatus('refreshed');
+                    }
                 },
 
                 // After the page broke on them, tries them again.
@@ -540,6 +574,8 @@
                 // is edited: the edit refreshes it when it ends.
                 show(url) {
                     if (this.isEditingInline) {
+                        this.setStatus(null);
+
                         return;
                     }
 
@@ -568,6 +604,7 @@
                     // another page, which that doesn't bring back.
                     if (this.softReload && path === new URL(url).pathname) {
                         this.postToFrame({ type: 'filament-preview:refresh' });
+                        this.finishRefresh();
 
                         return;
                     }
@@ -591,6 +628,8 @@
                     if (this.isLoadingFrame && loaded === this.loadingFrame() && url !== 'about:blank') {
                         clearTimeout(this.swapTimeout);
                         this.swapTimeout = setTimeout(() => this.swapFrames(), 1000);
+                    } else if (! this.isLoadingFrame && loaded === this.frame() && url !== 'about:blank') {
+                        setTimeout(() => this.finishRefresh(), 1000);
                     }
                 },
 
@@ -631,6 +670,8 @@
 
                         this.pendingUrl = null;
                         this.show(url);
+                    } else {
+                        this.finishRefresh();
                     }
                 },
 
@@ -638,6 +679,7 @@
                 stopLoading() {
                     clearTimeout(this.swapTimeout);
                     this.pendingUrl = null;
+                    this.setStatus(null);
 
                     if (this.isLoadingFrame) {
                         this.isLoadingFrame = false;
@@ -672,9 +714,12 @@
                     document.documentElement.classList.toggle('filament-preview-open', this.isOpen);
 
                     if (! this.isOpen) {
+                        this.setStatus(null);
+
                         return;
                     }
 
+                    this.setStatus('loading');
                     this.show(await this.store());
                 },
 
@@ -740,6 +785,7 @@
                 },
 
                 async refresh() {
+                    this.startRefresh();
                     this.show(await this.store());
                 },
 
@@ -964,16 +1010,31 @@
             <div x-show="isOpen" x-cloak class="filament-preview-panel">
                 {{-- These buttons work in the browser only. A target no request has keeps Filament from disabling them during the refreshes. --}}
                 <div class="filament-preview-toolbar">
-                    <x-filament::button
-                        color="gray"
-                        size="sm"
-                        icon="heroicon-m-x-mark"
-                        x-on:click="toggle()"
-                        wire:target="filamentPreviewToolbar"
-                        class="filament-preview-toolbar-close"
-                    >
-                        <span class="filament-preview-toolbar-close-label">{{ __('filament-preview::preview.actions.close') }}</span>
-                    </x-filament::button>
+                    <div class="filament-preview-toolbar-start">
+                        <x-filament::button
+                            color="gray"
+                            size="sm"
+                            icon="heroicon-m-x-mark"
+                            x-on:click="toggle()"
+                            wire:target="filamentPreviewToolbar"
+                            class="filament-preview-toolbar-close"
+                        >
+                            <span class="filament-preview-toolbar-close-label">{{ __('filament-preview::preview.actions.close') }}</span>
+                        </x-filament::button>
+
+                        <div role="status" class="filament-preview-status">
+                            <span x-show="status === 'loading' || status === 'refreshing'" x-cloak class="filament-preview-status-updating">
+                                <x-filament::loading-indicator />
+                                <span x-show="status === 'loading'" class="filament-preview-status-label">{{ __('filament-preview::preview.status.loading') }}</span>
+                                <span x-show="status === 'refreshing'" class="filament-preview-status-label">{{ __('filament-preview::preview.status.updating') }}</span>
+                            </span>
+
+                            <span x-show="status === 'refreshed'" x-cloak x-transition.opacity.duration.300ms class="filament-preview-status-refreshed">
+                                <x-filament::icon icon="heroicon-m-check-circle" />
+                                <span class="filament-preview-status-label">{{ __('filament-preview::preview.status.refreshed') }}</span>
+                            </span>
+                        </div>
+                    </div>
 
                     <div class="filament-preview-toolbar-devices" role="group" aria-label="{{ __('filament-preview::preview.devices.label') }}">
                         @foreach (['desktop' => 'heroicon-o-computer-desktop', 'tablet' => 'heroicon-o-device-tablet', 'mobile' => 'heroicon-o-device-phone-mobile', 'responsive' => 'heroicon-o-arrows-pointing-out'] as $device => $icon)
@@ -1170,6 +1231,11 @@
                                 </x-filament::dropdown.list.item>
                             </template>
                         </div>
+                    </div>
+
+                    {{-- Over the empty frame until the first page shows. --}}
+                    <div x-show="status === 'loading'" x-cloak class="filament-preview-stage-loading">
+                        <x-filament::loading-indicator />
                     </div>
 
                     <div class="filament-preview-device" x-bind:style="deviceStyle()">
