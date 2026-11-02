@@ -483,10 +483,11 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
                 }
             })
 
-        markImages()
-
         // The texts of an item being edited don't move to another item.
         if (!activeEdit) markItems()
+
+        // After the items, which tell the fields that show the same image apart.
+        markImages()
 
         // Text the front-end rendered again has lost its outline.
         if (highlightedPath) isScrollPending ? highlight(highlightedPath) : applyHighlight()
@@ -801,20 +802,48 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
         if (!insertLine.isConnected) document.body.append(insertLine)
     }
 
+    // How well an image fits an image field: inside the element of the innermost item of the field
+    // that is on the page, the deeper the better; anywhere when none of its items is; not when that
+    // item is elsewhere on the page.
+    const imageFit = (image, field) => {
+        const items = field.items ?? []
+
+        for (let depth = items.length - 1; depth >= 0; depth--) {
+            const item = document.querySelector(`[data-preview-item="${CSS.escape(items[depth].path)}"]`)
+
+            if (item) return item.contains(image) ? depth + 1 : -1
+        }
+
+        return 0
+    }
+
     const markImages = () => {
         const fields = getFields() ?? {}
-        const filePaths = Object.keys(fields).filter((key) => fields[key].type === 'image')
+        const ids = Object.keys(fields).filter((id) => fields[id].type === 'image')
+        // How many images each set of fields that fit equally well has had, so the next image, such
+        // as the same photo again in a gallery, gets the next field.
+        const counts = new Map()
 
         document.querySelectorAll('img').forEach((image) => {
             const urls = imageFilePaths(image)
             // An image in the card of another record is that record's, even when it shows the same file.
-            const filePath =
-                !image.closest('[data-preview-entry]') &&
-                filePaths.find((path) => urls.some((url) => url.endsWith(`/${path}`)))
+            const candidates = image.closest('[data-preview-entry]')
+                ? []
+                : ids.filter((id) => urls.some((url) => url.endsWith(`/${fields[id].file}`)))
+            let id = candidates[0] ?? null
 
-            if (filePath && image.dataset.previewImage !== filePath) {
-                image.dataset.previewImage = filePath
-            } else if (!filePath && image.hasAttribute('data-preview-image')) {
+            if (candidates.length > 1) {
+                const fits = candidates.map((candidate) => imageFit(image, fields[candidate]))
+                const best = candidates.filter((_, index) => fits[index] === Math.max(...fits))
+                const index = counts.get(best.join(' ')) ?? 0
+
+                counts.set(best.join(' '), index + 1)
+                id = best[index % best.length]
+            }
+
+            if (id && image.dataset.previewImage !== id) {
+                image.dataset.previewImage = id
+            } else if (!id && image.hasAttribute('data-preview-image')) {
                 image.removeAttribute('data-preview-image')
             }
         })

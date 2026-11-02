@@ -137,7 +137,10 @@ An image is recognised by the path of its file in its URL, in `src` or `srcset`,
 two consequences:
 
 - the front-end must show the file itself or a resized version whose URL ends in the file path, as Glide URLs do;
-- when the page shows the same file elsewhere, for example as the author's photo, that copy opens the field too,
+- when several fields show the same file, an image opens the field of the block or repeater item it is in. Items
+  are recognised by their texts: where that doesn't tell them apart, such as the same photo twice in a gallery, the
+  first image opens the first field, the second the second, and so on;
+- when the page shows the same file elsewhere, for example as the author's photo, that copy opens a field too,
   except in the card of another [linked record](linked-records.md), which opens that record instead.
 
 Images in CSS backgrounds aren't recognised. Image fields follow `inline_editing.enabled` and `isInlineEditable()` like

@@ -90,7 +90,7 @@ class PreviewPage
             'resource' => $page::getResource(),
             'key' => $page->getRecord()?->getKey(),
             'state' => $state,
-            // Shared with the front-end as one map: fields by marker id, images by file path. A
+            // Shared with the front-end as one map: fields by marker id, images by file path and field. A
             // union, as spreading would renumber the ids PHP turns into integers, such as `68698777`.
             'fields' => $fields + $images,
             'panel' => Filament::getCurrentPanel()?->getId(),

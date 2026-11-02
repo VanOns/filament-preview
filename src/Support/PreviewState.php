@@ -281,10 +281,11 @@ class PreviewState
 
     /**
      * Images that can be changed by clicking them in the preview, keyed by the
-     * path of their file. A URL can't carry a marker, so the preview finds an
-     * image by the file path in its URL instead.
+     * path of their file and the field. A URL can't carry a marker, so the
+     * preview finds an image by the file path in its URL instead, and tells
+     * fields that show the same file apart by the item the image is in.
      *
-     * @return array<string, array{path: string, type: string, attachment: int|string|null}>
+     * @return array<string, array{path: string, type: string, file: string, attachment: int|string|null}>
      */
     public function editableImages(): array
     {
@@ -295,16 +296,18 @@ class PreviewState
                 continue;
             }
 
+            $statePath = (string) $field->getStatePath();
+
             foreach ($field->getAttachments() as $attachment) {
                 $filePath = data_get($attachment, 'attachment.full_path');
 
-                // The first field wins when several show the same file.
                 if (is_string($filePath) && filled($filePath)) {
-                    $images[$filePath] ??= [
-                        'path' => $field->getStatePath(),
+                    $images[$filePath . '#' . PreviewMarker::id($statePath)] = [
+                        'path' => $statePath,
                         'type' => 'image',
+                        'file' => $filePath,
                         'attachment' => data_get($attachment, 'id'),
-                        ...$this->itemsOf((string) $field->getStatePath()),
+                        ...$this->itemsOf($statePath),
                     ];
                 }
             }
