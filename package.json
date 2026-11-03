@@ -2,7 +2,7 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "build": "esbuild resources/js/auto.js --bundle --format=iife --minify --target=es2020 --outfile=resources/dist/filament-preview.js",
+        "build": "esbuild resources/js/auto.js --bundle --format=iife --minify --target=es2020 --outfile=resources/dist/filament-preview.js && esbuild resources/js/panel.js --bundle --format=esm --minify --target=es2020 --outfile=resources/dist/components/panel.js",
         "lint": "eslint resources/js",
         "format": "prettier --write resources/js resources/css",
         "format:check": "prettier --check resources/js resources/css"

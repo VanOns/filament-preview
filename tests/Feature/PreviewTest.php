@@ -112,8 +112,7 @@ it('returns not found for an unknown token', function () {
 it('hides the preview once the user may no longer edit the record, even with a cached token', function () {
     $url = previewUrl(Livewire::test(EditPost::class, ['record' => $this->post->getKey()]));
 
-    Gate::policy(Post::class, (new class
-    {
+    Gate::policy(Post::class, (new class () {
         public function update(): bool
         {
             return false;
@@ -126,8 +125,7 @@ it('hides the preview once the user may no longer edit the record, even with a c
 it('hides the preview of a new record once the user may no longer create it, even with a cached token', function () {
     $url = previewUrl(Livewire::test(CreatePost::class));
 
-    Gate::policy(Post::class, (new class
-    {
+    Gate::policy(Post::class, (new class () {
         public function create(): bool
         {
             return false;
@@ -146,8 +144,9 @@ it('adds the preview panel and button to previewable pages', function () {
     Livewire::test(EditPost::class, ['record' => $this->post->getKey()])
         ->assertSee('toggle-filament-preview', escape: false)
         ->assertSee('filament-preview-panel', escape: false)
-        ->assertSee("'filament-preview:reveal-field'", escape: false)
-        ->assertSee("type: 'filament-preview:highlight'", escape: false)
+        ->assertSee('filamentPreviewPanel(', escape: false)
+        ->assertSee(PreviewPage::STORE_METHOD, escape: false)
+        ->assertSee(PreviewPage::ENTRY_METHOD, escape: false)
         ->assertSee(__('filament-preview::preview.actions.preview'));
 });
 
@@ -205,9 +204,17 @@ it('limits panel pages shown in the overlay of a preview to their own record', f
 
 it('closes the overlay with cancel when shown in another preview', function () {
     Livewire::test(EditPost::class, ['record' => $this->post->getKey()])
-        ->assertSeeHtml('filament-preview:close-entry')
-        ->assertSeeHtml('filament-preview:open-entry')
-        ->assertSeeHtml('filament-preview:save');
+        ->assertSeeHtml('x-ref="entryFrame"')
+        ->assertSeeHtml('handleEntryFrameLoad()');
+
+    // The message types handled on the overlay/entry frame live in the panel's Alpine
+    // component asset, not the rendered HTML, since the preview-panel.blade.php split.
+    $bundle = file_get_contents(__DIR__ . '/../../resources/dist/components/panel.js');
+
+    expect($bundle)
+        ->toContain('filament-preview:close-entry')
+        ->toContain('filament-preview:open-entry')
+        ->toContain('filament-preview:save');
 });
 
 it('lists no images for a form without image fields', function () {

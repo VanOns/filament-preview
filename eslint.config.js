@@ -12,10 +12,13 @@ export default [
             sourceType: 'module',
             globals: {
                 ...globals.browser,
+                Livewire: 'readonly',
+                FilamentNotification: 'readonly',
             },
         },
         rules: {
             'no-unused-vars': ['error', { args: 'none' }],
+            'no-empty': ['error', { allowEmptyCatch: true }],
         },
     },
 ]

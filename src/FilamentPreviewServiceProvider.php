@@ -2,6 +2,7 @@
 
 namespace VanOns\FilamentPreview;
 
+use Filament\Support\Assets\AlpineComponent;
 use Filament\Support\Assets\Css;
 use Filament\Support\Facades\FilamentAsset;
 use Filament\Support\Livewire\Partials\PartialsComponentHook;
@@ -36,6 +37,7 @@ class FilamentPreviewServiceProvider extends ServiceProvider
 
         FilamentAsset::register([
             Css::make('filament-preview', __DIR__ . '/../resources/css/filament-preview.css'),
+            AlpineComponent::make('panel', __DIR__ . '/../resources/dist/components/panel.js'),
         ], package: 'van-ons/filament-preview');
 
         $this->registerLivewireHooks();
