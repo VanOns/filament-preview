@@ -109,113 +109,14 @@
                         }
                     });
 
-                    const handleMessage = (event) => {
-                        if (event.origin !== window.location.origin) {
-                            return;
-                        }
-
-                        if (event.source === this.$refs.entryFrame.contentWindow) {
-                            if (event.data?.type === 'filament-preview:close-entry') {
-                                this.closeEntry();
-                            }
-
-                            return;
-                        }
-
-                        if (event.data?.type === 'filament-preview:ready') {
-                            const isLoaded = this.isLoadingFrame && event.source === this.loadingFrame().contentWindow;
-
-                            if (isLoaded || event.source === this.frame().contentWindow) {
-                                this.softReload = Boolean(event.data.softReload);
-
-                                if (event.data.failed && this.storedWithEmptyFields) {
-                                    this.showWithoutEmptyFields(isLoaded ? this.loadingFrame() : this.frame());
-
-                                    return;
-                                }
-                            }
-
-                            if (isLoaded) {
-                                this.swapFrames();
-                            } else if (event.source === this.frame().contentWindow && ! this.isLoadingFrame) {
-                                // The first page, or one loaded again in its place.
-                                this.finishRefresh();
-                            }
-
-                            return;
-                        }
-
-                        if (event.source !== this.frame().contentWindow) {
-                            return;
-                        }
-
-                        const { type, path, value, id, attachment, toolbar, active, link, rect, position, isCancelled } = event.data ?? {};
-
-                        // The preview may only write form state.
-                        if (path !== undefined && (typeof path !== 'string' || ! path.startsWith('data.'))) {
-                            return;
-                        }
-
-                        if (type === 'filament-preview:edit-start') {
-                            // Reloading would replace the text while it is being typed.
-                            this.isEditingInline = true;
-                            clearTimeout(this.refreshTimeout);
-                            this.stopLoading();
-                            this.editOriginal = { path, value: JSON.parse(JSON.stringify(this.$wire.$get(path) ?? null)) };
-                            this.formatButtons = toolbar?.length ? toolbar : null;
-                            this.isLinkOpen = false;
-                        } else if (type === 'filament-preview:format-state') {
-                            this.activeFormats = active ?? [];
-                            this.linkHref = link ?? null;
-                            this.formatRect = rect ?? null;
-                        } else if (type === 'filament-preview:link-cancel') {
-                            this.isLinkOpen = false;
-                        } else if (type === 'filament-preview:input') {
-                            this.$wire.$set(path, value, false);
-                        } else if (type === 'filament-preview:edit-end') {
-                            if (isCancelled && this.editOriginal) {
-                                this.$wire.$set(this.editOriginal.path, this.editOriginal.value, false);
-                            }
-
-                            this.editOriginal = null;
-                            this.formatButtons = null;
-                            this.isLinkOpen = false;
-                            this.isEditingInline = false;
-                            this.setActiveField(null);
-                            this.refresh();
-                        } else if (type === 'filament-preview:item-shown' && path === this.addedItemPath) {
-                            this.addedItemPath = null;
-                        } else if (type === 'filament-preview:reveal-item') {
-                            this.revealItem(path);
-                        } else if (type === 'filament-preview:add-item' && typeof path === 'string' && ['before', 'after'].includes(position)) {
-                            this.openPicker(path, position, rect);
-                        } else if (type === 'filament-preview:reveal-field') {
-                            this.revealField(path);
-                        } else if (type === 'filament-preview:focus-field') {
-                            this.revealField(path, { focus: true });
-                        } else if (type === 'filament-preview:edit-link') {
-                            this.$wire.mountAction(@js(\VanOns\FilamentPreview\Support\PreviewPage::LINK_ACTION), { path });
-                        } else if (type === 'filament-preview:open-image' && typeof path === 'string') {
-                            this.openImage(path, attachment);
-                        } else if (type === 'filament-preview:save') {
-                            this.save();
-                        } else if (type === 'filament-preview:escape' && this.entryUrl) {
-                            this.closeEntry();
-                        } else if (type === 'filament-preview:open-entry' && typeof id === 'string' && ! this.isEmbedded()) {
-                            this.openEntry(id);
-                        }
-                    };
+                    const handleMessage = (event) => this.handlePreviewFrameMessage(event);
 
                     window.addEventListener('message', handleMessage);
 
                     // Livewire resets the classes of the form when it updates it, so put the outline
                     // of the active field back. Partial updates, such as an item loading its fields,
                     // are islands.
-                    const reapplyActiveField = ({ component }) => {
-                        if (component.id === this.$wire.$id) {
-                            this.applyActiveField();
-                        }
-                    };
+                    const reapplyActiveField = (hook) => this.reapplyActiveField(hook);
 
                     this.removeMorphHooks = [
                         Livewire.hook('morphed', reapplyActiveField),
@@ -248,6 +149,143 @@
                     } catch {}
                 },
 
+                // Routes a postMessage from the preview's frame or its overlay's entry frame. The
+                // type strings here must match the ones resources/js/index.js posts with.
+                handlePreviewFrameMessage(event) {
+                    if (event.origin !== window.location.origin) {
+                        return;
+                    }
+
+                    if (event.source === this.$refs.entryFrame.contentWindow) {
+                        if (event.data?.type === 'filament-preview:close-entry') {
+                            this.closeEntry();
+                        }
+
+                        return;
+                    }
+
+                    if (event.data?.type === 'filament-preview:ready') {
+                        this.handleFrameReady(event);
+
+                        return;
+                    }
+
+                    if (event.source !== this.frame().contentWindow) {
+                        return;
+                    }
+
+                    const { type, path } = event.data ?? {};
+
+                    // The preview may only write form state.
+                    if (path !== undefined && (typeof path !== 'string' || ! path.startsWith('data.'))) {
+                        return;
+                    }
+
+                    this.handlePreviewMessage(type, event.data);
+                },
+
+                // A page says it has rendered, either the shown one or one loading in the other
+                // frame, which takes the shown one's place once it has.
+                handleFrameReady(event) {
+                    const isLoaded = this.isLoadingFrame && event.source === this.loadingFrame().contentWindow;
+
+                    if (isLoaded || event.source === this.frame().contentWindow) {
+                        this.softReload = Boolean(event.data.softReload);
+
+                        if (event.data.failed && this.storedWithEmptyFields) {
+                            this.showWithoutEmptyFields(isLoaded ? this.loadingFrame() : this.frame());
+
+                            return;
+                        }
+                    }
+
+                    if (isLoaded) {
+                        this.swapFrames();
+                    } else if (event.source === this.frame().contentWindow && ! this.isLoadingFrame) {
+                        // The first page, or one loaded again in its place.
+                        this.finishRefresh();
+                    }
+                },
+
+                // What the preview sends while it is open, by message type. See postToEditor() in
+                // resources/js/index.js for where each of these is sent from.
+                handlePreviewMessage(type, { path, value, id, attachment, toolbar, active, link, rect, position, isCancelled }) {
+                    switch (type) {
+                        case 'filament-preview:edit-start':
+                            // Reloading would replace the text while it is being typed.
+                            this.isEditingInline = true;
+                            clearTimeout(this.refreshTimeout);
+                            this.stopLoading();
+                            this.editOriginal = { path, value: JSON.parse(JSON.stringify(this.$wire.$get(path) ?? null)) };
+                            this.formatButtons = toolbar?.length ? toolbar : null;
+                            this.isLinkOpen = false;
+                            break;
+                        case 'filament-preview:format-state':
+                            this.activeFormats = active ?? [];
+                            this.linkHref = link ?? null;
+                            this.formatRect = rect ?? null;
+                            break;
+                        case 'filament-preview:link-cancel':
+                            this.isLinkOpen = false;
+                            break;
+                        case 'filament-preview:input':
+                            this.$wire.$set(path, value, false);
+                            break;
+                        case 'filament-preview:edit-end':
+                            if (isCancelled && this.editOriginal) {
+                                this.$wire.$set(this.editOriginal.path, this.editOriginal.value, false);
+                            }
+
+                            this.editOriginal = null;
+                            this.formatButtons = null;
+                            this.isLinkOpen = false;
+                            this.isEditingInline = false;
+                            this.setActiveField(null);
+                            this.refresh();
+                            break;
+                        case 'filament-preview:item-shown':
+                            if (path === this.addedItemPath) {
+                                this.addedItemPath = null;
+                            }
+                            break;
+                        case 'filament-preview:reveal-item':
+                            this.revealItem(path);
+                            break;
+                        case 'filament-preview:add-item':
+                            if (typeof path === 'string' && ['before', 'after'].includes(position)) {
+                                this.openPicker(path, position, rect);
+                            }
+                            break;
+                        case 'filament-preview:reveal-field':
+                            this.revealField(path);
+                            break;
+                        case 'filament-preview:focus-field':
+                            this.revealField(path, { focus: true });
+                            break;
+                        case 'filament-preview:edit-link':
+                            this.$wire.mountAction(@js(\VanOns\FilamentPreview\Support\PreviewPage::LINK_ACTION), { path });
+                            break;
+                        case 'filament-preview:open-image':
+                            if (typeof path === 'string') {
+                                this.openImage(path, attachment);
+                            }
+                            break;
+                        case 'filament-preview:save':
+                            this.save();
+                            break;
+                        case 'filament-preview:escape':
+                            if (this.entryUrl) {
+                                this.closeEntry();
+                            }
+                            break;
+                        case 'filament-preview:open-entry':
+                            if (typeof id === 'string' && ! this.isEmbedded()) {
+                                this.openEntry(id);
+                            }
+                            break;
+                    }
+                },
+
                 // Shows that the preview is refreshing, and for a moment once it is up to date.
                 setStatus(status) {
                     clearTimeout(this.statusTimeout);
@@ -270,6 +308,12 @@
                         this.setStatus(null);
                     } else if (this.status === 'refreshing') {
                         this.setStatus('refreshed');
+                    }
+                },
+
+                reapplyActiveField({ component }) {
+                    if (component.id === this.$wire.$id) {
+                        this.applyActiveField();
                     }
                 },
 
@@ -569,6 +613,12 @@
                 loadingFrame() {
                     return this.$refs[`frame${this.activeFrame === 'A' ? 'B' : 'A'}`];
                 },
+
+                // Double buffering: `frameA`/`frameB` swap which one is shown (activeFrame) and
+                // which one loads the next URL, so the visible frame never shows a blank or
+                // half-rendered page. show() starts the load, handleFrameLoad() falls back to a
+                // timeout for a page without the preview's script, and swapFrames() does the swap
+                // once the loading frame has rendered (or that timeout fires).
 
                 // Shows the preview at a URL, by loading it in the other frame. Not while the shown one
                 // is edited: the edit refreshes it when it ends.
