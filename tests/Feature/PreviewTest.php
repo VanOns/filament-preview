@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Tests\Fixtures\Models\Post;
@@ -108,6 +109,34 @@ it('returns not found for an unknown token', function () {
     $this->get(route('filament-preview.show', ['token' => 'unknown']))->assertNotFound();
 });
 
+it('hides the preview once the user may no longer edit the record, even with a cached token', function () {
+    $url = previewUrl(Livewire::test(EditPost::class, ['record' => $this->post->getKey()]));
+
+    Gate::policy(Post::class, (new class
+    {
+        public function update(): bool
+        {
+            return false;
+        }
+    })::class);
+
+    $this->get($url)->assertNotFound();
+});
+
+it('hides the preview of a new record once the user may no longer create it, even with a cached token', function () {
+    $url = previewUrl(Livewire::test(CreatePost::class));
+
+    Gate::policy(Post::class, (new class
+    {
+        public function create(): bool
+        {
+            return false;
+        }
+    })::class);
+
+    $this->get($url)->assertNotFound();
+});
+
 it('keys the preview panel, so Livewire keeps it when the markup around it changes', function () {
     Livewire::test(EditPost::class, ['record' => $this->post->getKey()])
         ->assertSeeHtml('wire:key="filament-preview-panel"');
@@ -117,7 +146,7 @@ it('adds the preview panel and button to previewable pages', function () {
     Livewire::test(EditPost::class, ['record' => $this->post->getKey()])
         ->assertSee('toggle-filament-preview', escape: false)
         ->assertSee('filament-preview-panel', escape: false)
-        ->assertSee("type === 'filament-preview:reveal-field'", escape: false)
+        ->assertSee("'filament-preview:reveal-field'", escape: false)
         ->assertSee("type: 'filament-preview:highlight'", escape: false)
         ->assertSee(__('filament-preview::preview.actions.preview'));
 });

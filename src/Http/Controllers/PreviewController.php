@@ -52,6 +52,12 @@ class PreviewController extends Controller
             ? new $stored['model']()
             : $query->whereKey($stored['key'])->firstOrFail();
 
+        // The user's access may have changed since the preview was stored, such as a role or
+        // tenant membership revoked while they kept the editor open.
+        if (isset($stored['resource']) && ! $this->canPreview($stored['resource'], $record, isNew: $stored['key'] === null)) {
+            abort(404);
+        }
+
         $record->fillForPreview($stored['state']);
 
         $preview->activate($stored['fields'], $record, $panel, $tenant);
@@ -138,6 +144,17 @@ class PreviewController extends Controller
     protected function tenant(?array $tenant): ?Model
     {
         return $tenant ? $tenant[0]::query()->find($tenant[1]) : null;
+    }
+
+    /**
+     * Whether the user may still create or edit the record being previewed, re-checked against
+     * the current panel and tenant rather than trusted from when the preview was stored.
+     *
+     * @param  class-string<\Filament\Resources\Resource>  $resource
+     */
+    protected function canPreview(string $resource, Model $record, bool $isNew): bool
+    {
+        return $isNew ? $resource::canCreate() : $resource::canEdit($record);
     }
 
     /**
