@@ -43,9 +43,7 @@ class PreviewController extends Controller
         Filament::setTenant($tenant, isQuiet: true);
 
         // The editor's own query, which may also find drafts or trashed records.
-        $query = isset($stored['resource'])
-            ? $stored['resource']::getRecordRouteBindingEloquentQuery()
-            : $stored['model']::query();
+        $query = $stored['resource']::getRecordRouteBindingEloquentQuery();
 
         /** @var Model&Previewable $record */
         $record = $stored['key'] === null
@@ -54,7 +52,7 @@ class PreviewController extends Controller
 
         // The user's access may have changed since the preview was stored, such as a role or
         // tenant membership revoked while they kept the editor open.
-        if (isset($stored['resource']) && ! $this->canPreview($stored['resource'], $record, isNew: $stored['key'] === null)) {
+        if (! $this->canPreview($stored['resource'], $record, isNew: $stored['key'] === null)) {
             abort(404);
         }
 
