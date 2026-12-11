@@ -207,11 +207,10 @@ it('closes the overlay with cancel when shown in another preview', function () {
         ->assertSeeHtml('x-ref="entryFrame"')
         ->assertSeeHtml('handleEntryFrameLoad()');
 
-    // The message types handled on the overlay/entry frame live in the panel's Alpine
-    // component asset, not the rendered HTML, since the preview-panel.blade.php split.
-    $bundle = file_get_contents(__DIR__ . '/../../resources/dist/components/panel.js');
+    // The panel handles these messages in its Alpine component, loaded as a separate asset.
+    $panel = file_get_contents(__DIR__ . '/../../resources/js/panel.js');
 
-    expect($bundle)
+    expect($panel)
         ->toContain('filament-preview:close-entry')
         ->toContain('filament-preview:open-entry')
         ->toContain('filament-preview:save');
