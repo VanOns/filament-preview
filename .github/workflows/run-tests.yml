@@ -25,12 +25,10 @@ jobs:
       fail-fast: true
       matrix:
         os: [ ubuntu-latest ]
-        php: [ 8.2, 8.3, 8.4 ]
-        laravel: [ 11.*, 12.*, 13.* ]
+        php: [ 8.2, 8.3, 8.4, 8.5 ]
+        laravel: [ 12.*, 13.* ]
         stability: [ prefer-lowest, prefer-stable ]
         include:
-          - laravel: 11.*
-            testbench: ^9.0
           - laravel: 12.*
             testbench: ^10.0
           - laravel: 13.*
@@ -107,6 +105,9 @@ jobs:
 
       - name: 🧑‍🔧Run Prettier
         run: npm run format:check
+
+      - name: 🧪 Run JS tests
+        run: npm test
 
       - name: 📦 Check built script
         run: npm run build && git diff --exit-code resources/dist
