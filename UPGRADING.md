@@ -8,10 +8,9 @@ across such a case, please let us know by [opening an issue](https://github.com/
 
 Nothing has to change in most apps. Check these behaviour changes:
 
-* **Laravel 11:** support for Laravel 11 is dropped, as it no longer gets security fixes. Upgrade to Laravel 12 or 13
-  first.
+* **Laravel 11:** this release drops Laravel 11, which no longer gets security fixes: Laravel 12 and 13 and PHP 8.2 and
+  up stay supported.
 * **Filament:** Filament 4.17 or 5.10 is now the minimum. Upgrade Filament first if you use an older version.
-
 * **Guard:** an empty `guard` config (`FILAMENT_PREVIEW_GUARD`) now means the guard of the panel the preview was opened
   from, instead of the application's default guard. Set `guard` to keep using one guard for every panel.
 * **Open previews:** the cache key of a preview now includes the guard. A preview that is open while you deploy shows a
