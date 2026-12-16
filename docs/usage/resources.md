@@ -38,6 +38,10 @@ shortly after. Nothing is saved to the database until the editor saves the form 
 
 Following a link in the preview shows that page until the next change to the form, which brings the preview back.
 
+On a narrow window, less than 1024 pixels wide, there is no room for the form and the front-end side by side. The
+preview button then opens the preview in a new browser tab instead, without inline editing. It shows the form state at
+the moment the button was clicked; click the button again to see later changes.
+
 ## Placing the button yourself
 
 To put the button somewhere else, such as in an action group, add the `PreviewAction` to the page's header actions. The
