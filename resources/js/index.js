@@ -2,12 +2,12 @@ import { hasPreviewMarker, readEntryMarkers, readPreviewMarkers, stripPreviewMar
 import { injectStyles } from './styles.js'
 import {
     CONTROLS,
+    DOCUMENT_BLOCKS,
     ENTRY_CONTAINERS,
     FORMAT_ACTIONS,
     FORMAT_COMMANDS,
     NON_VISUAL_ELEMENTS,
     PLUS_ICON,
-    SCRIPT_URL,
     TEXT_ATTRIBUTES,
     TEXT_FORMATTING,
 } from './constants.js'
@@ -26,6 +26,7 @@ import {
     textOffset,
     toSemanticTags,
 } from './dom-utils.js'
+import { describeRichText, isSafeUrl, sanitizePastedHtml } from './sanitize.js'
 
 export { hasPreviewMarker, readEntryMarkers, readPreviewMarkers, stripPreviewMarkers }
 
@@ -61,7 +62,7 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
 
     const canOpenOtherPages = !isInOverlay()
 
-    /** @type {{ element: HTMLElement, textNode: Text | null, original: string, field: PreviewField, hasChanged: boolean, handleBlur: () => void, history?: object, isHeld?: boolean } | null} */
+    /** @type {{ element: HTMLElement, textNode: Text | null, original: string, field: PreviewField, hasChanged: boolean, handleBlur: () => void, kept: { tags?: string[], alignment?: boolean }, history?: object, isHeld?: boolean } | null} */
     let activeEdit = null
 
     /** @type {string | null} State path of the field that has focus in the form. */
@@ -649,10 +650,11 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
         if (!activeEdit) return
 
         const { element, textNode, original, hasChanged, handleBlur } = activeEdit
-        const value = shouldKeep ? readValue(element, activeEdit.field) : original
+        const value = shouldKeep ? readValue(element, activeEdit.field, activeEdit.kept) : original
         activeEdit = null
 
         element.removeEventListener('input', handleInput)
+        element.removeEventListener('paste', handlePaste)
         element.removeEventListener('keydown', handleKeydown)
         element.removeEventListener('blur', handleBlur)
         element.removeEventListener('beforeinput', handleBeforeInput)
@@ -682,8 +684,31 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
         postToEditor({
             type: 'filament-preview:input',
             path: activeEdit.field.path,
-            value: readValue(activeEdit.element, activeEdit.field),
+            value: readValue(activeEdit.element, activeEdit.field, activeEdit.kept),
         })
+
+    // Pasted or dropped text gets only what the field's toolbar can make, and plain text
+    // elsewhere, rather than the markup and styles of the page it came from. In a single block,
+    // such as a heading or a list edited on its own, only inline formatting fits.
+    const insertTransfer = (dataTransfer) => {
+        const { element, field } = activeEdit
+        const html = field.type === 'rich' ? dataTransfer.getData('text/html') : ''
+
+        if (html) {
+            const inline = element.matches(DOCUMENT_BLOCKS)
+
+            document.execCommand('insertHTML', false, sanitizePastedHtml(html, field.toolbar ?? [], { inline }))
+        } else {
+            document.execCommand('insertText', false, dataTransfer.getData('text/plain'))
+        }
+    }
+
+    const handlePaste = (event) => {
+        if (!activeEdit || !event.clipboardData) return
+
+        event.preventDefault()
+        insertTransfer(event.clipboardData)
+    }
 
     const handleInput = (event) => {
         if (!activeEdit) return
@@ -781,8 +806,27 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
         activeEdit?.history.index < activeEdit?.history.entries.length - 1 &&
         restoreHistory(activeEdit.history.index + 1)
 
-    // Undo and redo from the browser's own menus.
+    // Undo and redo from the browser's own menus, and text dropped in, which is inserted like pasted text.
     const handleBeforeInput = (event) => {
+        if (event.inputType === 'insertFromDrop' && event.dataTransfer) {
+            event.preventDefault()
+
+            const [target] = event.getTargetRanges()
+
+            if (target) {
+                const range = document.createRange()
+
+                range.setStart(target.startContainer, target.startOffset)
+                range.setEnd(target.endContainer, target.endOffset)
+                window.getSelection()?.removeAllRanges()
+                window.getSelection()?.addRange(range)
+            }
+
+            insertTransfer(event.dataTransfer)
+
+            return
+        }
+
         if (!['historyUndo', 'historyRedo'].includes(event.inputType)) return
 
         event.preventDefault()
@@ -826,7 +870,15 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
             if (activeEdit?.element === element && !activeEdit.isHeld) finishEditing(true)
         }
 
-        activeEdit = { element, textNode, original, field, hasChanged: false, handleBlur }
+        activeEdit = {
+            element,
+            textNode,
+            original,
+            field,
+            hasChanged: false,
+            handleBlur,
+            kept: isRich ? describeRichText(element) : {},
+        }
         setInsertTarget(null)
 
         if (isRich) {
@@ -849,6 +901,7 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
             placeCaretAt(hit.textNode, event.clientX, event.clientY)
         }
         element.addEventListener('input', handleInput)
+        element.addEventListener('paste', handlePaste)
         element.addEventListener('keydown', handleKeydown)
         element.addEventListener('blur', handleBlur)
         // Outlined while it is edited, also rich text that is outlined per element otherwise.
@@ -952,7 +1005,7 @@ export function createInlineEditor({ getFields = readFieldsFromDocument, reload 
                 window.getSelection().addRange(range)
             }
 
-            if (SCRIPT_URL.test(url ?? '')) return
+            if (url && !isSafeUrl(url)) return
 
             document.execCommand(url ? 'createLink' : 'unlink', false, url || undefined)
         } else if (FORMAT_COMMANDS[name]) {
