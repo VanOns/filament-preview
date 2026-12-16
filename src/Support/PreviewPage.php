@@ -236,8 +236,7 @@ class PreviewPage
                 $components = static::newItemComponents($livewire, $arguments);
 
                 // The modal shows this one item, so its fields load right away rather than deferred.
-                // @phpstan-ignore function.alreadyNarrowedType (older Filament 4 versions lack it)
-                if ($components instanceof Schema && method_exists($components, 'deferLoading')) {
+                if ($components instanceof Schema) {
                     $components->deferLoading(false);
                 }
 
