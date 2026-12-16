@@ -87,7 +87,7 @@ class PreviewStore
      */
     protected static function guard(): string
     {
-        return config('filament-preview.guard') ?? Filament::getAuthGuard();
+        return config('filament-preview.guard') ?: Filament::getAuthGuard();
     }
 
     /**

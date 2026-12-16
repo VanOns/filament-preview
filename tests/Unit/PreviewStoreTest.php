@@ -14,6 +14,17 @@ it('stores and returns a preview for the user who created it', function () {
     expect(PreviewStore::get('token'))->toBe([...$preview, 'guard' => 'web']);
 });
 
+it('uses the guard of the panel when the guard is configured empty', function () {
+    config()->set('filament-preview.guard', '');
+    $this->signIn();
+
+    $preview = ['model' => Post::class, 'key' => 1, 'state' => ['title' => 'Draft'], 'fields' => []];
+
+    PreviewStore::put('token', $preview);
+
+    expect(PreviewStore::get('token'))->toBe([...$preview, 'guard' => 'web']);
+});
+
 it('does not return a preview to another user', function () {
     $this->signIn();
 
