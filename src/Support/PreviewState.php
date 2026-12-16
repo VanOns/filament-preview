@@ -149,7 +149,7 @@ class PreviewState
      */
     protected function onlyEditableFields(Schema $schema, array $state): array
     {
-        $fields = collect($schema->getFlatFields(withHidden: true))
+        $fields = collect($this->allFields($schema))
             ->filter(fn (Field $field): bool => static::isEditable($field))
             ->mapWithKeys(fn (Field $field): array => [$this->relativeStatePath($schema, $field) => $field]);
 
@@ -173,6 +173,29 @@ class PreviewState
         }
 
         return $this->onlyPaths($state, $paths);
+    }
+
+    /**
+     * All fields of a schema, hidden ones included. Unlike getFlatFields(),
+     * keeps every field when several share a state path.
+     *
+     * @return list<Field>
+     */
+    protected function allFields(Schema $schema): array
+    {
+        $fields = [];
+
+        foreach ($schema->getComponents(withActions: false, withHidden: true) as $component) {
+            if ($component instanceof Field) {
+                $fields[] = $component;
+            }
+
+            foreach ($component->getChildSchemas(withHidden: true) as $childSchema) {
+                array_push($fields, ...$this->allFields($childSchema));
+            }
+        }
+
+        return $fields;
     }
 
     /**

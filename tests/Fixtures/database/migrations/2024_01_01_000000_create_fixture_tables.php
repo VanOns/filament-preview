@@ -51,6 +51,7 @@ return new class () extends Migration {
             $table->json('meta')->nullable();
             $table->json('blocks')->nullable();
             $table->json('faq')->nullable();
+            $table->json('link')->nullable();
             $table->text('intro')->nullable();
             $table->text('body')->nullable();
             $table->text('summary')->nullable();

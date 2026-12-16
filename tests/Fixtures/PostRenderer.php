@@ -40,6 +40,7 @@ class PostRenderer implements RendersPreview
             'seo' => $record->seo?->only(['description', 'noindex']),
             'blocks' => $record->blocks,
             'faq' => $record->faq,
+            'link' => $record->link,
             'reloaded' => $record->exists ? Post::query()->find($record->getKey())?->title : null,
             'others' => Post::query()->whereKeyNot($record->getKey() ?? 0)->get()->pluck('title')->all(),
             'preview' => FilamentPreview::isActive(),

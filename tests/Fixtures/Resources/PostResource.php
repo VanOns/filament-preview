@@ -41,6 +41,13 @@ class PostResource extends Resource
 
             TextInput::make('subtitle')->visible(fn (Get $get): bool => $get('title') !== 'Without subtitle'),
 
+            // Two fields that share one key.
+            Group::make([
+                Toggle::make('internal')->live(),
+                Select::make('url')->options(['post::1' => 'Post'])->visible(fn (Get $get): bool => (bool) $get('internal')),
+                TextInput::make('url')->hidden(fn (Get $get): bool => (bool) $get('internal')),
+            ])->statePath('link'),
+
             Group::make([
                 TextInput::make('seo_title'),
                 TextInput::make('secret')->disabled(),

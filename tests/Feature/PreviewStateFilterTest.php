@@ -103,6 +103,14 @@ it('ignores disabled and unknown fields set from the browser in a group with a s
     expect(filteredPreview($component)['meta'])->toBe(['seo_title' => 'Changed SEO']);
 });
 
+it('keeps the value of a field that shares its key with a hidden field', function () {
+    $component = editPost($this->post)
+        ->set('data.link.internal', true)
+        ->set('data.link.url', 'post::1');
+
+    expect(filteredPreview($component)['link'])->toEqual(['internal' => true, 'url' => 'post::1']);
+});
+
 it('ignores unknown columns set from the browser in a group with a relationship', function () {
     $this->post->seo()->create(['description' => 'Saved description']);
 

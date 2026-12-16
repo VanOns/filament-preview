@@ -25,6 +25,7 @@ use VanOns\FilamentPreview\Traits\IsPreviewable;
  * @property ?array<string, mixed> $meta
  * @property ?array<int|string, mixed> $blocks
  * @property ?array<int|string, mixed> $faq
+ * @property ?array<string, mixed> $link
  * @property ?string $intro
  * @property ?string $body
  * @property ?string $summary
@@ -42,6 +43,7 @@ class Post extends Model implements Previewable
         'meta' => 'array',
         'blocks' => 'array',
         'faq' => 'array',
+        'link' => 'array',
         'is_featured' => 'boolean',
     ];
 
