@@ -33,7 +33,7 @@ class FilamentPreviewServiceProvider extends ServiceProvider
 
         $this->loadViewsFrom(__DIR__ . '/../resources/views', 'filament-preview');
 
-        $this->loadTranslationsFrom(__DIR__ . '/../lang', 'filament-preview');
+        $this->loadTranslationsFrom(__DIR__ . '/../resources/lang', 'filament-preview');
 
         FilamentAsset::register([
             Css::make('filament-preview', __DIR__ . '/../resources/css/filament-preview.css'),
@@ -59,7 +59,7 @@ class FilamentPreviewServiceProvider extends ServiceProvider
 
             $this->publishes(
                 paths: [
-                    __DIR__ . '/../lang' => $this->app->langPath('vendor/filament-preview'),
+                    __DIR__ . '/../resources/lang' => $this->app->langPath('vendor/filament-preview'),
                 ],
                 groups: 'filament-preview-lang',
             );
