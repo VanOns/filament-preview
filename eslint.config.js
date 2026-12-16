@@ -21,4 +21,15 @@ export default [
             'no-empty': ['error', { allowEmptyCatch: true }],
         },
     },
+    {
+        files: ['tests/js/**/*.js'],
+        languageOptions: {
+            ecmaVersion: 'latest',
+            sourceType: 'module',
+            globals: {
+                ...globals.browser,
+                ...globals.node,
+            },
+        },
+    },
 ]
