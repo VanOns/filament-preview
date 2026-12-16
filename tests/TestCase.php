@@ -19,7 +19,10 @@ use Livewire\LivewireServiceProvider;
 use Orchestra\Testbench\TestCase as BaseTestCase;
 use RyanChandler\BladeCaptureDirective\BladeCaptureDirectiveServiceProvider;
 use Tests\Fixtures\AdminPanelProvider;
+use Tests\Fixtures\EditorPanelProvider;
+use Tests\Fixtures\Models\Editor;
 use Tests\Fixtures\Models\User;
+use Tests\Fixtures\TeamPanelProvider;
 use VanOns\FilamentPreview\FilamentPreviewServiceProvider;
 
 abstract class TestCase extends BaseTestCase
@@ -54,6 +57,8 @@ abstract class TestCase extends BaseTestCase
             LivewireServiceProvider::class,
             FilamentPreviewServiceProvider::class,
             AdminPanelProvider::class,
+            TeamPanelProvider::class,
+            EditorPanelProvider::class,
         ];
     }
 
@@ -64,6 +69,8 @@ abstract class TestCase extends BaseTestCase
         // Like a real store, which can't hold everything a form state can.
         $app['config']->set('cache.stores.array.serialize', true);
         $app['config']->set('auth.providers.users.model', User::class);
+        $app['config']->set('auth.providers.editors', ['driver' => 'eloquent', 'model' => Editor::class]);
+        $app['config']->set('auth.guards.editor', ['driver' => 'session', 'provider' => 'editors']);
     }
 
     protected function defineDatabaseMigrations(): void

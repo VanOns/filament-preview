@@ -11,7 +11,7 @@ it('stores and returns a preview for the user who created it', function () {
 
     PreviewStore::put('token', $preview);
 
-    expect(PreviewStore::get('token'))->toBe($preview);
+    expect(PreviewStore::get('token'))->toBe([...$preview, 'guard' => 'web']);
 });
 
 it('does not return a preview to another user', function () {

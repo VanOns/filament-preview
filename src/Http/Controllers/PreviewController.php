@@ -3,6 +3,9 @@
 namespace VanOns\FilamentPreview\Http\Controllers;
 
 use Filament\Facades\Filament;
+use Filament\Models\Contracts\FilamentUser;
+use Filament\Models\Contracts\HasTenants;
+use Filament\Panel;
 use Illuminate\Cache\CacheManager;
 use Illuminate\Contracts\Support\Responsable;
 use Illuminate\Database\Eloquent\Model;
@@ -28,37 +31,39 @@ class PreviewController extends Controller
 {
     public function __invoke(Request $request, FilamentPreview $preview, string $token): Response
     {
-        abort_unless(Auth::guard(config('filament-preview.guard'))->check(), 404);
-
         if (config('filament-preview.cache.isolate')) {
             $this->isolateCache();
         }
 
+        // Only found for the user who stored it, so also not for guests.
         $stored = PreviewStore::get($token) ?? abort(404);
-        $panel = $stored['panel'] ?? null;
-        $tenant = $this->tenant($stored['tenant'] ?? null);
+        // A panel may have been removed or renamed since.
+        $panel = isset($stored['panel']) ? (Filament::getPanels()[$stored['panel']] ?? abort(404)) : Filament::getDefaultPanel();
 
-        // As in the editor, such as for the policies that decide which records can be opened.
+        // As in the editor, such as for the policies that decide which records can be opened, and
+        // for the tenant scopes the panel adds to the queries of its resources, also those of the
+        // front-end. The panel itself only adds them once it boots for its own requests.
         Filament::setCurrentPanel($panel);
-        Filament::setTenant($tenant, isQuiet: true);
+        $panel->bootTenancy();
 
-        // The editor's own query, which may also find drafts or trashed records.
-        $query = $stored['resource']::getRecordRouteBindingEloquentQuery();
+        // The user's access may have changed since the preview was stored, such as their access to the
+        // panel or their membership of the tenant revoked while they kept the editor open.
+        abort_unless($this->canAccessPanel($panel, $stored['guard']), 404);
+
+        $tenant = $this->tenant($stored['guard'], $stored['tenant'] ?? null);
+        Filament::setTenant($tenant, isQuiet: true);
 
         /** @var Model&Previewable $record */
         $record = $stored['key'] === null
             ? new $stored['model']()
-            : $query->whereKey($stored['key'])->firstOrFail();
+            // The editor's own query, which may also find drafts or trashed records.
+            : $stored['resource']::getRecordRouteBindingEloquentQuery()->whereKey($stored['key'])->firstOrFail();
 
-        // The user's access may have changed since the preview was stored, such as a role or
-        // tenant membership revoked while they kept the editor open.
-        if (! $this->canPreview($stored['resource'], $record, isNew: $stored['key'] === null)) {
-            abort(404);
-        }
+        abort_unless($this->canPreview($stored['resource'], $record, isNew: $stored['key'] === null), 404);
 
         $record->fillForPreview($stored['state']);
 
-        $preview->activate($stored['fields'], $record, $panel, $tenant);
+        $preview->activate($stored['fields'], $record, $panel->getId(), $tenant);
 
         try {
             $response = $this->render($request, $record);
@@ -137,22 +142,47 @@ class PreviewController extends Controller
     }
 
     /**
-     * @param  array{class-string<Model>, int|string}|null  $tenant
+     * Whether the user may still use the panel, as Filament checks when they open it.
      */
-    protected function tenant(?array $tenant): ?Model
+    protected function canAccessPanel(Panel $panel, string $guard): bool
     {
-        return $tenant ? $tenant[0]::query()->find($tenant[1]) : null;
+        $user = Auth::guard($guard)->user();
+
+        return $user instanceof FilamentUser
+            ? $user->canAccessPanel($panel)
+            : config('app.env') === 'local';
     }
 
     /**
-     * Whether the user may still create or edit the record being previewed, re-checked against
-     * the current panel and tenant rather than trusted from when the preview was stored.
+     * The tenant the preview was stored in, if the user may still access it. Aborts when it no
+     * longer exists or is no longer theirs, rather than rendering without the tenant's scope.
+     *
+     * @param  array{class-string<Model>, int|string}|null  $tenant
+     */
+    protected function tenant(string $guard, ?array $tenant): ?Model
+    {
+        if ($tenant === null) {
+            return null;
+        }
+
+        $user = Auth::guard($guard)->user();
+        $record = $tenant[0]::query()->find($tenant[1]) ?? abort(404);
+
+        abort_unless($user instanceof HasTenants && $user->canAccessTenant($record), 404);
+
+        return $record;
+    }
+
+    /**
+     * Whether the user may still open the resource and create or edit the record being previewed,
+     * re-checked against the current panel and tenant rather than trusted from when the preview
+     * was stored.
      *
      * @param  class-string<\Filament\Resources\Resource>  $resource
      */
     protected function canPreview(string $resource, Model $record, bool $isNew): bool
     {
-        return $isNew ? $resource::canCreate() : $resource::canEdit($record);
+        return $resource::canAccess() && ($isNew ? $resource::canCreate() : $resource::canEdit($record));
     }
 
     /**

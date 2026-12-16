@@ -135,6 +135,24 @@ it('hides the preview of a new record once the user may no longer create it, eve
     $this->get($url)->assertNotFound();
 });
 
+it('hides the preview once the user may no longer list the records of the resource, even with a cached token', function () {
+    $url = previewUrl(Livewire::test(EditPost::class, ['record' => $this->post->getKey()]));
+
+    Gate::policy(Post::class, (new class () {
+        public function viewAny(): bool
+        {
+            return false;
+        }
+
+        public function update(): bool
+        {
+            return true;
+        }
+    })::class);
+
+    $this->get($url)->assertNotFound();
+});
+
 it('keys the preview panel, so Livewire keeps it when the markup around it changes', function () {
     Livewire::test(EditPost::class, ['record' => $this->post->getKey()])
         ->assertSeeHtml('wire:key="filament-preview-panel"');

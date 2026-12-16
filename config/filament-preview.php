@@ -14,7 +14,8 @@ return [
 
     /**
      * The authentication guard a visitor must be logged in with to open a
-     * preview. Leave empty to use the default guard.
+     * preview. Leave empty to use the guard of the panel the preview was
+     * opened from.
      */
     'guard' => env('FILAMENT_PREVIEW_GUARD'),
 

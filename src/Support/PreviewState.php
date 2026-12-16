@@ -102,7 +102,8 @@ class PreviewState
      * The dehydrated form state, without running validation so incomplete
      * drafts can be previewed too. Relationship fields aren't dehydrated, so
      * they are taken from the raw state, with the items of relationship
-     * repeaters dehydrated one by one.
+     * repeaters dehydrated one by one. Only the values of fields the user can
+     * change count, see {@see onlyEditableFields()}.
      *
      * @param  array<string, array{path: string, type: string}>  $editableFields  Fields to append a marker to.
      * @return array<string, mixed>
@@ -111,21 +112,200 @@ class PreviewState
     {
         $rawState = $this->rawState();
 
-        $state = [
+        $state = $this->onlyEditableFields($this->form, [
             ...$rawState,
             ...$this->form->getStateSnapshot(),
-        ];
+        ]);
 
         foreach ($this->relationshipRepeaters() as $repeater) {
+            $path = $this->toPreviewStatePath($rawState, $state, $repeater->getStatePath());
+
+            // Left out, so the record keeps its saved items.
+            if (! static::isEditable($repeater)) {
+                Arr::forget($state, implode('.', $path));
+
+                continue;
+            }
+
             $items = array_values(array_map(
-                fn (Schema $item): array => $item->getStateSnapshot(),
+                fn (Schema $item): array => $this->onlyEditableFields($item, $item->getStateSnapshot()),
                 $repeater->getItems(),
             ));
 
-            data_set($state, $this->toPreviewStatePath($rawState, $state, $repeater->getStatePath()), $items);
+            data_set($state, $path, $items);
         }
 
         return $this->markEditableValues($this->withoutUploads($state), $rawState, $editableFields);
+    }
+
+    /**
+     * Leaves out the values of fields that are hidden or can't be changed, and
+     * of keys no field has, at every level: the browser can set any of those,
+     * such as a column the form doesn't show, which the previewed model would
+     * be filled with.
+     *
+     * @param  array<array-key, mixed>  $state  The state of the schema, keyed from its own state path.
+     * @return array<array-key, mixed>
+     */
+    protected function onlyEditableFields(Schema $schema, array $state): array
+    {
+        $fields = collect($schema->getFlatFields(withHidden: true))
+            ->filter(fn (Field $field): bool => static::isEditable($field))
+            ->mapWithKeys(fn (Field $field): array => [$this->relativeStatePath($schema, $field) => $field]);
+
+        $containers = $fields->filter(fn (Field $field): bool => $field instanceof Builder || $field instanceof Repeater);
+        // PHP turns numeric keys into integers, while paths hold strings.
+        $positions = $containers->map(fn (Builder|Repeater $field): array => array_flip(array_map('strval', array_keys(Arr::wrap($field->getRawState())))))->all();
+        $paths = $fields->keys()->map(fn (string $path): string => $this->toStateKeys($path, $positions, $state))->all();
+
+        // The items of a builder or repeater are kept whatever fields they have, such as a block without any.
+        foreach ($containers as $path => $field) {
+            $path = $this->toStateKeys($path, $positions, $state);
+
+            foreach (array_keys(Arr::wrap(data_get($state, $path))) as $key) {
+                $paths[] = "{$path}.{$key}";
+
+                if ($field instanceof Builder) {
+                    $paths[] = "{$path}.{$key}.type";
+                    $paths[] = "{$path}.{$key}.data";
+                }
+            }
+        }
+
+        return $this->onlyPaths($state, $paths);
+    }
+
+    /**
+     * A field path with the item keys of builders and repeaters swapped for
+     * their position where the state holds their items as a list, see
+     * {@see toPreviewStatePath()}.
+     *
+     * @param  array<string, array<string, int>>  $positions  The position of each item key, by builder or repeater path.
+     * @param  array<array-key, mixed>  $state
+     */
+    protected function toStateKeys(string $path, array $positions, array $state): string
+    {
+        $segments = explode('.', $path);
+        $items = $state;
+        $statePath = [];
+
+        foreach ($segments as $index => $segment) {
+            $containerPath = implode('.', array_slice($segments, 0, $index));
+
+            if (isset($positions[$containerPath][$segment]) && is_array($items) && array_is_list($items)) {
+                $segment = (string) $positions[$containerPath][$segment];
+            }
+
+            $statePath[] = $segment;
+            $items = is_array($items) ? ($items[$segment] ?? null) : null;
+        }
+
+        return implode('.', $statePath);
+    }
+
+    /**
+     * The keys of a state that are in the paths, or hold one of them. A key in
+     * the paths that holds none of them, such as a select with several
+     * options, keeps its whole value.
+     *
+     * @param  array<array-key, mixed>  $state
+     * @param  array<int, string>  $paths
+     * @return array<array-key, mixed>
+     */
+    protected function onlyPaths(array $state, array $paths): array
+    {
+        $ancestors = [];
+
+        foreach ($paths as $path) {
+            $segments = explode('.', $path);
+
+            for ($length = count($segments) - 1; $length > 0; $length--) {
+                $ancestors[implode('.', array_slice($segments, 0, $length))] = true;
+            }
+        }
+
+        return $this->onlyKeys($state, array_flip($paths), $ancestors);
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $state
+     * @param  array<string, int>  $paths
+     * @param  array<string, true>  $ancestors  The paths that hold one of the paths.
+     * @return array<array-key, mixed>
+     */
+    protected function onlyKeys(array $state, array $paths, array $ancestors, string $prefix = ''): array
+    {
+        $kept = [];
+
+        foreach ($state as $key => $value) {
+            $path = "{$prefix}{$key}";
+
+            if (isset($ancestors[$path]) && is_array($value)) {
+                $kept[$key] = $this->onlyKeys($value, $paths, $ancestors, "{$path}.");
+            } elseif (isset($paths[$path])) {
+                $kept[$key] = $value;
+            }
+        }
+
+        return $kept;
+    }
+
+    /**
+     * Whether Filament would save the value of a field: it is dehydrated, or
+     * saved through a relationship; it is enabled, or disabled but still
+     * dehydrated, such as a generated slug; and it is shown, or hidden but
+     * still dehydrated, such as a type set in afterStateUpdated(). The last
+     * two go for every component it is in too, such as a repeater or a
+     * section.
+     */
+    public static function isEditable(Field $field): bool
+    {
+        if (! $field->isDehydrated() && ! static::savesRelationships($field)) {
+            return false;
+        }
+
+        for ($component = $field; $component !== null; $component = $component->getContainer()->getParentComponent()) {
+            if ($component->isDisabled() && ! $component->isDehydrated()) {
+                return false;
+            }
+
+            if ($component->isHiddenAndNotDehydratedWhenHidden() || $component->getContainer()->isHiddenAndNotDehydratedWhenHidden()) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Whether a field saves its value through a relationship rather than
+     * dehydrating it, such as a select or repeater with relationship() or a
+     * media upload. A rich editor only saves its file attachments that way.
+     * Filament has no getter for the callback, so it is read directly.
+     */
+    protected static function savesRelationships(Field $field): bool
+    {
+        if (method_exists($field, 'getRelationshipName')) {
+            return filled($field->getRelationshipName());
+        }
+
+        if ($field instanceof RichEditor) {
+            return false;
+        }
+
+        // @phpstan-ignore function.alreadyNarrowedType (guards against Filament renaming the property)
+        return (fn (): bool => property_exists($this, 'saveRelationshipsUsing') && $this->saveRelationshipsUsing !== null)->call($field);
+    }
+
+    /**
+     * The state path of a field within a schema, such as `title` for `data.title`.
+     */
+    protected function relativeStatePath(Schema $schema, Field $field): string
+    {
+        $schemaStatePath = $schema->getStatePath();
+        $statePath = (string) $field->getStatePath();
+
+        return filled($schemaStatePath) ? Str::after($statePath, $schemaStatePath . '.') : $statePath;
     }
 
     /**
@@ -468,7 +648,7 @@ class PreviewState
     protected function relationshipRepeaters(): array
     {
         $repeaters = array_filter(
-            $this->form->getFlatComponents(withActions: false),
+            $this->form->getFlatComponents(withActions: false, withHidden: true),
             fn (Component $component): bool => $component instanceof Repeater && filled($component->getRelationshipName()),
         );
 
