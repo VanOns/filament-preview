@@ -4,7 +4,7 @@ We aim to make upgrading between versions as smooth as possible, but sometimes i
 This document will outline those steps. And as much as we try to cover all cases, we might miss some. If you come
 across such a case, please let us know by [opening an issue](https://github.com/VanOns/filament-preview/issues), or by adding it yourself and creating a pull request.
 
-## v0.0.x to the next release
+## v0.0.x to v1.0.0
 
 Nothing has to change in most apps. Check these behaviour changes:
 
