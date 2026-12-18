@@ -1,4 +1,4 @@
-<p align="center" class="filament-hidden"><img src="art/social-card.png" alt="Social card of Filament Preview"></p>
+<p align="center" class="filament-hidden"><img src="https://raw.githubusercontent.com/VanOns/filament-preview/main/art/social-card.png" alt="Social card of Filament Preview"></p>
 
 # Filament Preview
 
@@ -13,7 +13,7 @@ updated as they type, and can edit text by clicking it in the preview, all befor
 
 ## Quick start
 
-> For Filament version compatibility, see [Compatibility](docs/compatibility.md).
+> For Filament version compatibility, see [Compatibility](https://github.com/VanOns/filament-preview/blob/main/docs/compatibility.md).
 
 ### Requirements
 
@@ -74,11 +74,11 @@ next to the form, follows every change, and lets editors edit text by clicking i
 
 ## Documentation
 
-Please see the [documentation](docs) for detailed information about installation and usage.
+Please see the [documentation](https://github.com/VanOns/filament-preview/tree/main/docs) for detailed information about installation and usage.
 
 ## Contributing
 
-Please see [Contributing](CONTRIBUTING.md) for more information about how you can contribute.
+Please see [Contributing](https://github.com/VanOns/filament-preview/blob/main/CONTRIBUTING.md) for more information about how you can contribute.
 
 ## Testing
 
@@ -89,25 +89,25 @@ npm test
 
 ## Changelog
 
-Please see [Changelog](CHANGELOG.md) for more information about what has changed recently.
+Please see [Changelog](https://github.com/VanOns/filament-preview/blob/main/CHANGELOG.md) for more information about what has changed recently.
 
 ## Upgrading
 
-Please see [Upgrading](UPGRADING.md) for more information about how to upgrade.
+Please see [Upgrading](https://github.com/VanOns/filament-preview/blob/main/UPGRADING.md) for more information about how to upgrade.
 
 ## Security
 
-Please see [Security](SECURITY.md) for more information about how we deal with security.
+Please see [Security](https://github.com/VanOns/filament-preview/blob/main/SECURITY.md) for more information about how we deal with security.
 
 ## Credits
 
 We would like to thank the following contributors for their contributions to this project:
 
-- [All contributors](../../contributors)
+- [All contributors](https://github.com/VanOns/filament-preview/graphs/contributors)
 
 ## License
 
-The scripts and documentation in this project are released under the [MIT License](LICENSE.md).
+The scripts and documentation in this project are released under the [MIT License](https://github.com/VanOns/filament-preview/blob/main/LICENSE.md).
 
 ---
 
