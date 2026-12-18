@@ -19,6 +19,10 @@ sidebar, and is saved with the rest of the record. No front-end changes are need
 - In rich-text fields, the browser's formatting shortcuts work, such as Cmd/Ctrl + B for bold. The rich editor in the
   form cleans up the HTML before it is saved.
 - Clicking text inside a link or button edits the text instead of following the link.
+- Text below something visible, such as a sticky header, an image or an icon laid over it, can't be clicked. An invisible
+  layer, such as a stretched link or a hover overlay with `opacity: 0`, doesn't get in the way. A decorative image or
+  SVG covers the text in its whole box: give it `pointer-events: none` to click the text below it. So does a layer with
+  a partly transparent background, such as `bg-black/40`; the field can still be edited in the form.
 - When an element shows more than just one field, for example an address made of a street, postcode and city, clicking
   it scrolls the form to that field, opens what's around it and focuses it instead.
 

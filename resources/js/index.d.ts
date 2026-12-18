@@ -43,7 +43,7 @@ export interface InlineEditorOptions {
 
     /**
      * Re-renders the preview after the form changed, such as Inertia's router.reload(). By
-     * default the page is loaded again next to this one, which takes its place once rendered.
+     * default, the page is loaded again next to this one, which takes its place once rendered.
      */
     reload?: () => void
 }

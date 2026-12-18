@@ -1,6 +1,7 @@
 <?php
 
 return [
+
     /**
      * The route the preview is served from. Both the URI and the route name are
      * prefixed, so they don't clash with the routes of your application.
@@ -13,7 +14,8 @@ return [
 
     /**
      * The authentication guard a visitor must be logged in with to open a
-     * preview. Leave empty to use the default guard.
+     * preview. Leave empty to use the guard of the panel the preview was
+     * opened from.
      */
     'guard' => env('FILAMENT_PREVIEW_GUARD'),
 
@@ -57,6 +59,10 @@ return [
      */
     'robots' => 'noindex, nofollow',
 
+    /**
+     * Lets the preview be edited in place: click text or an image to edit it
+     * without leaving the preview.
+     */
     'inline_editing' => [
         'enabled' => env('FILAMENT_PREVIEW_INLINE_EDITING', true),
 
@@ -89,11 +95,15 @@ return [
     /**
      * Other records shown in the preview, such as the articles in an overview,
      * open in their own editor when clicked, if they have a Filament resource
-     * the user may edit. They are recognised by their title: the record title
-     * attribute of the resource, or else the first of these attributes.
+     * the user may edit.
      */
     'entries' => [
         'enabled' => env('FILAMENT_PREVIEW_ENTRIES', true),
+
+        /*
+         * A record is recognised by its title: the resource's record title
+         * attribute, or else the first of these attributes found on it.
+         */
         'title_attributes' => ['title', 'name'],
 
         /*
@@ -102,4 +112,5 @@ return [
          */
         'excluded_models' => [],
     ],
+
 ];

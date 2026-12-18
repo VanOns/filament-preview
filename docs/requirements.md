@@ -7,8 +7,8 @@ Before installing and using Filament Preview, please ensure your environment mee
 The package has been tested and verified to work with the following versions:
 
 - PHP: 8.2 and higher
-- Laravel: 11, 12 and 13
-- Filament: 4 and 5
+- Laravel: 12 and 13
+- Filament: 4.17 and higher, and 5.10 and higher
 
 ## Front-end
 

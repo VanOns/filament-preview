@@ -2,6 +2,7 @@
 
 namespace VanOns\FilamentPreview;
 
+use Filament\Support\Assets\AlpineComponent;
 use Filament\Support\Assets\Css;
 use Filament\Support\Facades\FilamentAsset;
 use Filament\Support\Livewire\Partials\PartialsComponentHook;
@@ -32,10 +33,11 @@ class FilamentPreviewServiceProvider extends ServiceProvider
 
         $this->loadViewsFrom(__DIR__ . '/../resources/views', 'filament-preview');
 
-        $this->loadTranslationsFrom(__DIR__ . '/../lang', 'filament-preview');
+        $this->loadTranslationsFrom(__DIR__ . '/../resources/lang', 'filament-preview');
 
         FilamentAsset::register([
             Css::make('filament-preview', __DIR__ . '/../resources/css/filament-preview.css'),
+            AlpineComponent::make('panel', __DIR__ . '/../resources/dist/components/panel.js'),
         ], package: 'van-ons/filament-preview');
 
         $this->registerLivewireHooks();
@@ -57,7 +59,7 @@ class FilamentPreviewServiceProvider extends ServiceProvider
 
             $this->publishes(
                 paths: [
-                    __DIR__ . '/../lang' => $this->app->langPath('vendor/filament-preview'),
+                    __DIR__ . '/../resources/lang' => $this->app->langPath('vendor/filament-preview'),
                 ],
                 groups: 'filament-preview-lang',
             );

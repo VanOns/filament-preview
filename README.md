@@ -18,8 +18,8 @@ updated as they type, and can edit text by clicking it in the preview, all befor
 ### Requirements
 
 - PHP 8.2 or higher
-- Laravel 11, 12 or 13
-- Filament 4 or 5
+- Laravel 12 or 13
+- Filament 4.17 or higher, or 5.10 or higher
 
 ### Installation
 
@@ -84,6 +84,7 @@ Please see [Contributing](CONTRIBUTING.md) for more information about how you ca
 
 ```bash
 composer test
+npm test
 ```
 
 ## Changelog

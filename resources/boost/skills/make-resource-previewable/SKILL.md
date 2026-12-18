@@ -9,7 +9,7 @@ description: Add the Filament Preview split-view preview, with inline editing, t
 
 Use this when the user asks to:
 
-- Add a preview of unsaved changes to a Filament resource (pages, articles, products, …).
+- Add a preview of unsaved changes to a Filament resource (pages, articles, products, ...).
 - Show the front-end next to the form while editing.
 - Let editors edit text by clicking it in the preview.
 

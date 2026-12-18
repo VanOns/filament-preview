@@ -2,13 +2,15 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "build": "esbuild resources/js/auto.js --bundle --format=iife --minify --target=es2020 --outfile=resources/dist/filament-preview.js",
-        "lint": "eslint resources/js",
-        "format": "prettier --write resources/js resources/css",
-        "format:check": "prettier --check resources/js resources/css"
+        "build": "esbuild resources/js/auto.js --bundle --format=iife --minify --target=es2020 --outfile=resources/dist/filament-preview.js && esbuild resources/js/panel.js --bundle --format=esm --minify --target=es2020 --outfile=resources/dist/components/panel.js",
+        "lint": "eslint resources/js tests/js",
+        "format": "prettier --write resources/js resources/css tests/js",
+        "format:check": "prettier --check resources/js resources/css tests/js",
+        "test": "node --test --import ./tests/js/setup.js tests/js/*.test.js"
     },
     "devDependencies": {
         "@eslint/js": "^10.0.1",
+        "@happy-dom/global-registrator": "21.0.4",
         "esbuild": "0.28.2",
         "eslint": "^10.12.0",
         "eslint-config-prettier": "^10.1.8",

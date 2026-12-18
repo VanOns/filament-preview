@@ -8,11 +8,14 @@ categories:
   - title: '🐛 Bug fixes'
     labels:
       - 'bug'
+  - title: '📝 Documentation'
+    labels:
+      - 'documentation'
   - title: '🛠 Changes'
     labels:
       - 'dependencies'
 change-template: '- $TITLE #$NUMBER (by @$AUTHOR)'
-change-title-escapes: '\<*_&'
+change-title-escapes: '\<*_&' # You can add # and @ to disable mentions, and add ` to disable code blocks.
 version-resolver:
   major:
     labels:

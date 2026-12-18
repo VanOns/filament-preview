@@ -48,6 +48,13 @@ class FilamentPreview
     protected array $markedTitles = [];
 
     /**
+     * What {@see entryFor()} found for each record loaded so far, by marker id.
+     *
+     * @var array<string, array{resource: class-string<\Filament\Resources\Resource>, entry: array{url: string, previewable: bool}}|null>
+     */
+    protected array $entryCandidates = [];
+
+    /**
      * @var WeakMap<Dispatcher, true>|null
      */
     protected static ?WeakMap $listeningOn = null;
@@ -127,16 +134,43 @@ class FilamentPreview
             return;
         }
 
-        [$resource, $panel] = $this->resourceFor($model) ?? [null, null];
+        $id = PreviewMarker::id('entry:' . $model->getMorphClass() . ':' . $model->getKey());
 
-        if (! $resource || ! $resource::hasPage('edit') || ! $resource::canEdit($model)) {
+        // A record is often loaded more than once, such as in a list and in a menu.
+        if (! array_key_exists($id, $this->entryCandidates)) {
+            $this->entryCandidates[$id] = $this->entryFor($model);
+        }
+
+        $candidate = $this->entryCandidates[$id];
+        $attribute = $candidate ? $this->titleAttributeOf($model, $candidate['resource']) : null;
+
+        if (! $candidate || ! $attribute) {
             return;
         }
 
-        $attribute = $this->titleAttributeOf($model, $resource);
+        $this->entries[$id] = $candidate['entry'];
 
-        if (! $attribute) {
-            return;
+        $title = $model->getAttributes()[$attribute];
+        $markedTitle = $title . PreviewMarker::encodeEntry($id);
+
+        // Synced, so the marker never counts as a change if the record is saved.
+        $model->setRawAttributes([...$model->getAttributes(), $attribute => $markedTitle], sync: true);
+
+        $this->markedTitles[] = [$model, $attribute, $title, $markedTitle];
+    }
+
+    /**
+     * The resource of another record and what opens it in its editor, or null
+     * when the user may not edit it there.
+     *
+     * @return array{resource: class-string<\Filament\Resources\Resource>, entry: array{url: string, previewable: bool}}|null
+     */
+    protected function entryFor(Model $model): ?array
+    {
+        [$resource, $panel] = $this->resourceFor($model) ?? [null, null];
+
+        if (! $resource || ! $resource::hasPage('edit') || ! $resource::canEdit($model)) {
+            return null;
         }
 
         // A resource whose URL needs more than the record and tenant can't be opened.
@@ -148,23 +182,16 @@ class FilamentPreview
         ), report: false);
 
         if (! $url) {
-            return;
+            return null;
         }
 
-        $id = PreviewMarker::id('entry:' . $model->getMorphClass() . ':' . $model->getKey());
-
-        $this->entries[$id] = [
-            'url' => $url,
-            'previewable' => PreviewPage::supports($resource::getPages()['edit']->getPage(), Filament::getPanel($panel)),
+        return [
+            'resource' => $resource,
+            'entry' => [
+                'url' => $url,
+                'previewable' => PreviewPage::supports($resource::getPages()['edit']->getPage(), Filament::getPanel($panel)),
+            ],
         ];
-
-        $title = $model->getAttributes()[$attribute];
-        $markedTitle = $title . PreviewMarker::encodeEntry($id);
-
-        // Synced, so the marker never counts as a change if the record is saved.
-        $model->setRawAttributes([...$model->getAttributes(), $attribute => $markedTitle], sync: true);
-
-        $this->markedTitles[] = [$model, $attribute, $title, $markedTitle];
     }
 
     /**

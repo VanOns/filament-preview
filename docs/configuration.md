@@ -23,8 +23,17 @@ The prefix can also be set with `FILAMENT_PREVIEW_ROUTE_PREFIX` in your `.env` f
 
 ## Access
 
-Only a logged-in user can open a preview, and only the preview they opened themselves. The default guard is used; set
-`guard`, or `FILAMENT_PREVIEW_GUARD`, when your panel uses another one.
+Only a logged-in user can open a preview, and only the preview they opened themselves. They are recognised by the
+authentication guard of the panel they opened it from. Set `guard`, or `FILAMENT_PREVIEW_GUARD`, to use another guard
+for every panel.
+
+Each time the preview is opened or refreshed, the user's access is checked again as Filament does for the panel: they
+must still be allowed to use the panel (`canAccessPanel()`), be a member of the tenant (`canAccessTenant()`), open the
+resource (`canAccess()`, the `viewAny` policy by default), and edit the record, or create one for a new record.
+
+In a panel with tenancy, the preview applies the panel's tenant scopes as the panel itself does. They also apply to the
+front-end while it renders the preview: a query of your front-end for a model with a resource in that panel, such as
+the latest articles in a sidebar, only finds the records of the tenant the preview was opened in.
 
 ## Cache
 
@@ -36,6 +45,12 @@ While a preview renders, what your front-end writes to the default cache, such a
 stays in memory for that request: unsaved content never ends up in the cache your visitors are served from. Reading
 from the cache works as usual, except for tagged values, and locks are taken in memory too. Set `cache.isolate` to
 `false` to turn this off.
+
+Only the default cache store is isolated: a front-end that writes to another store, such as
+`Cache::store('redis')->put(...)`, writes the unsaved content to it as usual. Writes to the database aren't isolated
+either: a preview renders with your front-end's own code, so anything it saves, such as a view counter or a record it
+creates on first visit, is saved for real. Use `FilamentPreview::isActive()` to skip those while previewing, see
+[Knowing you're in a preview](usage/models.md#knowing-youre-in-a-preview).
 
 ## Editor width
 

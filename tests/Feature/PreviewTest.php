@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Tests\Fixtures\Models\Post;
@@ -108,6 +109,50 @@ it('returns not found for an unknown token', function () {
     $this->get(route('filament-preview.show', ['token' => 'unknown']))->assertNotFound();
 });
 
+it('hides the preview once the user may no longer edit the record, even with a cached token', function () {
+    $url = previewUrl(Livewire::test(EditPost::class, ['record' => $this->post->getKey()]));
+
+    Gate::policy(Post::class, (new class () {
+        public function update(): bool
+        {
+            return false;
+        }
+    })::class);
+
+    $this->get($url)->assertNotFound();
+});
+
+it('hides the preview of a new record once the user may no longer create it, even with a cached token', function () {
+    $url = previewUrl(Livewire::test(CreatePost::class));
+
+    Gate::policy(Post::class, (new class () {
+        public function create(): bool
+        {
+            return false;
+        }
+    })::class);
+
+    $this->get($url)->assertNotFound();
+});
+
+it('hides the preview once the user may no longer list the records of the resource, even with a cached token', function () {
+    $url = previewUrl(Livewire::test(EditPost::class, ['record' => $this->post->getKey()]));
+
+    Gate::policy(Post::class, (new class () {
+        public function viewAny(): bool
+        {
+            return false;
+        }
+
+        public function update(): bool
+        {
+            return true;
+        }
+    })::class);
+
+    $this->get($url)->assertNotFound();
+});
+
 it('keys the preview panel, so Livewire keeps it when the markup around it changes', function () {
     Livewire::test(EditPost::class, ['record' => $this->post->getKey()])
         ->assertSeeHtml('wire:key="filament-preview-panel"');
@@ -117,8 +162,9 @@ it('adds the preview panel and button to previewable pages', function () {
     Livewire::test(EditPost::class, ['record' => $this->post->getKey()])
         ->assertSee('toggle-filament-preview', escape: false)
         ->assertSee('filament-preview-panel', escape: false)
-        ->assertSee("type === 'filament-preview:reveal-field'", escape: false)
-        ->assertSee("type: 'filament-preview:highlight'", escape: false)
+        ->assertSee('filamentPreviewPanel(', escape: false)
+        ->assertSee(PreviewPage::STORE_METHOD, escape: false)
+        ->assertSee(PreviewPage::ENTRY_METHOD, escape: false)
         ->assertSee(__('filament-preview::preview.actions.preview'));
 });
 
@@ -176,9 +222,16 @@ it('limits panel pages shown in the overlay of a preview to their own record', f
 
 it('closes the overlay with cancel when shown in another preview', function () {
     Livewire::test(EditPost::class, ['record' => $this->post->getKey()])
-        ->assertSeeHtml('filament-preview:close-entry')
-        ->assertSeeHtml('filament-preview:open-entry')
-        ->assertSeeHtml('filament-preview:save');
+        ->assertSeeHtml('x-ref="entryFrame"')
+        ->assertSeeHtml('handleEntryFrameLoad()');
+
+    // The panel handles these messages in its Alpine component, loaded as a separate asset.
+    $panel = file_get_contents(__DIR__ . '/../../resources/js/panel.js');
+
+    expect($panel)
+        ->toContain('filament-preview:close-entry')
+        ->toContain('filament-preview:open-entry')
+        ->toContain('filament-preview:save');
 });
 
 it('lists no images for a form without image fields', function () {

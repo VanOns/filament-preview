@@ -13,3 +13,7 @@ it('has sensible defaults', function () {
 it('registers a prefixed preview route', function () {
     expect(route('filament-preview.show', ['token' => 'abc'], false))->toBe('/filament-preview/abc');
 });
+
+it('loads its translations', function () {
+    expect(__('filament-preview::preview.actions.preview'))->toBe('Preview');
+});

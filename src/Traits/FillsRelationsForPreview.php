@@ -18,7 +18,7 @@ trait FillsRelationsForPreview
      * a relationship repeater, in the order of the form.
      *
      * @param  array<int, array<string, mixed>>  $items
-     * @param  bool  $withTemporaryKeys  Gives each model a key (1, 2, …), for front-ends that need one to render a list.
+     * @param  bool  $withTemporaryKeys  Gives each model a key (1, 2, ...), for front-ends that need one to render a list.
      */
     protected function fillHasManyForPreview(string $relation, array $items, bool $withTemporaryKeys = false): void
     {
@@ -37,7 +37,9 @@ trait FillsRelationsForPreview
 
     /**
      * Replaces a belongs-to-many relation with the related models whose keys
-     * are selected in the form.
+     * are selected in the form. They are looked up with the global scopes of
+     * the related model, such as the tenant scope of the panel the preview was
+     * opened in, so a key of a record the editor can't select isn't shown.
      *
      * @param  array<int, int|string>|null  $keys
      */
